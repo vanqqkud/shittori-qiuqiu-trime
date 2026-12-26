@@ -37,7 +37,7 @@ jobs:
       - name: Apply upstream native patch
         run: make patch-apply
       - name: Run physical keyboard state regression tests
-        run: ./gradlew :app:testDebugUnitTest --tests '*PhysicalKeyboardStateTest' --stacktrace
+        run: ./gradlew -PqiuqiuRegression :app:testDebugUnitTest --tests 'com.osfans.trime.ime.core.PhysicalKeyboardStateTest' --stacktrace
       - name: Verify tests really executed
         run: |
           python3 - <<'PY'

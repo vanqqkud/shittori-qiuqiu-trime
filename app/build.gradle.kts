@@ -91,7 +91,13 @@ android {
 
     testOptions {
         unitTests.all {
-            it.useJUnitPlatform()
+            // Qiuqiu's focused regression suite uses the existing JUnit 4
+            // dependency; leave the upstream Kotest/JUnit Platform path intact.
+            if (project.providers.gradleProperty("qiuqiuRegression").isPresent) {
+                it.useJUnit()
+            } else {
+                it.useJUnitPlatform()
+            }
         }
     }
 

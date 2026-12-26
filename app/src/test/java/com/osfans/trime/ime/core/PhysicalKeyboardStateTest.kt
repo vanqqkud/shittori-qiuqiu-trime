@@ -4,88 +4,98 @@
 
 package com.osfans.trime.ime.core
 
-import io.kotest.core.spec.style.StringSpec
-import io.kotest.matchers.shouldBe
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
 
-class PhysicalKeyboardStateTest :
-    StringSpec({
-        val keyboard = KeyboardDevice(false, true, true, true)
-        val mouse = KeyboardDevice(false, false, false, true)
-        val virtual = KeyboardDevice(true, true, true, false)
-        val mediaKeys = KeyboardDevice(false, false, true, true)
-        val internalKeyboard = KeyboardDevice(false, true, true, false)
+class PhysicalKeyboardStateTest {
+    private val keyboard = KeyboardDevice(false, true, true, true)
+    private val mouse = KeyboardDevice(false, false, false, true)
+    private val virtual = KeyboardDevice(true, true, true, false)
+    private val mediaKeys = KeyboardDevice(false, false, true, true)
+    private val internalKeyboard = KeyboardDevice(false, true, true, false)
 
-        "bluetooth or USB attach and detach without rotating" {
-            val state = PhysicalKeyboardState()
-            state.update(emptyList(), false) shouldBe false
-            state.update(listOf(keyboard), false) shouldBe true
-            state.update(listOf(keyboard), false) shouldBe null
-            state.update(emptyList(), false) shouldBe false
-            state.update(emptyList(), false) shouldBe null
-        }
+    @Test
+    fun `bluetooth or USB attach and detach without rotating`() {
+        val state = PhysicalKeyboardState()
+        assertEquals(false, state.update(emptyList(), false))
+        assertEquals(true, state.update(listOf(keyboard), false))
+        assertNull(state.update(listOf(keyboard), false))
+        assertEquals(false, state.update(emptyList(), false))
+        assertNull(state.update(emptyList(), false))
+    }
 
-        "mouse virtual keyboard and media keys do not hide soft keyboard" {
-            val state = PhysicalKeyboardState()
-            state.update(listOf(mouse, virtual, mediaKeys), false) shouldBe false
-            state.update(emptyList(), false) shouldBe null
-        }
+    @Test
+    fun `mouse virtual keyboard and media keys do not hide soft keyboard`() {
+        val state = PhysicalKeyboardState()
+        assertEquals(false, state.update(listOf(mouse, virtual, mediaKeys), false))
+        assertNull(state.update(emptyList(), false))
+    }
 
-        "only last typing keyboard disconnect restores soft keyboard" {
-            val state = PhysicalKeyboardState()
-            state.update(listOf(keyboard, keyboard), false) shouldBe true
-            state.update(listOf(keyboard), false) shouldBe null
-            state.update(listOf(mouse), false) shouldBe false
-        }
+    @Test
+    fun `only last typing keyboard disconnect restores soft keyboard`() {
+        val state = PhysicalKeyboardState()
+        assertEquals(true, state.update(listOf(keyboard, keyboard), false))
+        assertNull(state.update(listOf(keyboard), false))
+        assertEquals(false, state.update(listOf(mouse), false))
+    }
 
-        "magnetic internal keyboard can become hidden without removing its ID" {
-            val state = PhysicalKeyboardState()
-            state.update(listOf(internalKeyboard), true) shouldBe false
-            state.update(listOf(internalKeyboard), false) shouldBe true
-            state.update(listOf(internalKeyboard), true) shouldBe false
-        }
+    @Test
+    fun `magnetic internal keyboard can become hidden without removing its ID`() {
+        val state = PhysicalKeyboardState()
+        assertEquals(false, state.update(listOf(internalKeyboard), true))
+        assertEquals(true, state.update(listOf(internalKeyboard), false))
+        assertEquals(false, state.update(listOf(internalKeyboard), true))
+    }
 
-        "external keyboard ignores internal hidden state" {
-            val state = PhysicalKeyboardState()
-            state.update(listOf(keyboard), true) shouldBe true
-            state.update(listOf(keyboard), false) shouldBe null
-            state.update(emptyList(), true) shouldBe false
-        }
+    @Test
+    fun `external keyboard ignores internal hidden state`() {
+        val state = PhysicalKeyboardState()
+        assertEquals(true, state.update(listOf(keyboard), true))
+        assertNull(state.update(listOf(keyboard), false))
+        assertEquals(false, state.update(emptyList(), true))
+    }
 
-        "initial connection present then disconnect and reconnect" {
-            val state = PhysicalKeyboardState()
-            state.update(listOf(keyboard), false) shouldBe true
-            state.update(emptyList(), false) shouldBe false
-            state.update(listOf(keyboard), false) shouldBe true
-        }
+    @Test
+    fun `initial connection present then disconnect and reconnect`() {
+        val state = PhysicalKeyboardState()
+        assertEquals(true, state.update(listOf(keyboard), false))
+        assertEquals(false, state.update(emptyList(), false))
+        assertEquals(true, state.update(listOf(keyboard), false))
+    }
 
-        "an alphabetic device without keyboard source is ignored" {
-            val state = PhysicalKeyboardState()
-            state.update(listOf(KeyboardDevice(false, true, false, true)), false) shouldBe false
-        }
+    @Test
+    fun `an alphabetic device without keyboard source is ignored`() {
+        val state = PhysicalKeyboardState()
+        assertEquals(false, state.update(listOf(KeyboardDevice(false, true, false, true)), false))
+    }
 
-        "connection alone preserves the virtual keyboard until physical typing starts" {
-            virtualKeyboardAfterPhysicalEvent(true, PhysicalKeyboardEvent.CONNECTED) shouldBe true
-            virtualKeyboardAfterPhysicalEvent(false, PhysicalKeyboardEvent.CONNECTED) shouldBe false
-            virtualKeyboardAfterPhysicalEvent(true, PhysicalKeyboardEvent.TYPING) shouldBe false
-        }
+    @Test
+    fun `connection alone preserves the virtual keyboard until physical typing starts`() {
+        assertEquals(true, virtualKeyboardAfterPhysicalEvent(true, PhysicalKeyboardEvent.CONNECTED))
+        assertEquals(false, virtualKeyboardAfterPhysicalEvent(false, PhysicalKeyboardEvent.CONNECTED))
+        assertEquals(false, virtualKeyboardAfterPhysicalEvent(true, PhysicalKeyboardEvent.TYPING))
+    }
 
-        "detaching after typing restores the virtual keyboard in the same editor" {
-            val state = PhysicalKeyboardState()
-            var virtualKeyboard = true
-            state.update(listOf(keyboard), false) shouldBe true
-            virtualKeyboard = virtualKeyboardAfterPhysicalEvent(virtualKeyboard, PhysicalKeyboardEvent.CONNECTED)
-            virtualKeyboard shouldBe true
-            virtualKeyboard = virtualKeyboardAfterPhysicalEvent(virtualKeyboard, PhysicalKeyboardEvent.TYPING)
-            virtualKeyboard shouldBe false
-            state.update(emptyList(), false) shouldBe false
-            virtualKeyboardAfterPhysicalEvent(virtualKeyboard, PhysicalKeyboardEvent.DISCONNECTED) shouldBe true
-        }
+    @Test
+    fun `detaching after typing restores the virtual keyboard in the same editor`() {
+        val state = PhysicalKeyboardState()
+        var virtualKeyboard = true
+        assertEquals(true, state.update(listOf(keyboard), false))
+        virtualKeyboard = virtualKeyboardAfterPhysicalEvent(virtualKeyboard, PhysicalKeyboardEvent.CONNECTED)
+        assertEquals(true, virtualKeyboard)
+        virtualKeyboard = virtualKeyboardAfterPhysicalEvent(virtualKeyboard, PhysicalKeyboardEvent.TYPING)
+        assertEquals(false, virtualKeyboard)
+        assertEquals(false, state.update(emptyList(), false))
+        assertEquals(true, virtualKeyboardAfterPhysicalEvent(virtualKeyboard, PhysicalKeyboardEvent.DISCONNECTED))
+    }
 
-        "repeated detach and ordinary touch-only phone leave the virtual keyboard available" {
-            virtualKeyboardAfterPhysicalEvent(false, PhysicalKeyboardEvent.DISCONNECTED) shouldBe true
-            virtualKeyboardAfterPhysicalEvent(true, PhysicalKeyboardEvent.DISCONNECTED) shouldBe true
-            val state = PhysicalKeyboardState()
-            state.update(emptyList(), false) shouldBe false
-            state.update(listOf(mouse, virtual, mediaKeys), false) shouldBe null
-        }
-    })
+    @Test
+    fun `repeated detach and ordinary touch-only phone leave the virtual keyboard available`() {
+        assertEquals(true, virtualKeyboardAfterPhysicalEvent(false, PhysicalKeyboardEvent.DISCONNECTED))
+        assertEquals(true, virtualKeyboardAfterPhysicalEvent(true, PhysicalKeyboardEvent.DISCONNECTED))
+        val state = PhysicalKeyboardState()
+        assertEquals(false, state.update(emptyList(), false))
+        assertNull(state.update(listOf(mouse, virtual, mediaKeys), false))
+    }
+}
