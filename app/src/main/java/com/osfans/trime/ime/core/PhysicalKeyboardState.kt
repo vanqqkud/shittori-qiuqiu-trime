@@ -26,3 +26,19 @@ internal class PhysicalKeyboardState {
         return connected
     }
 }
+
+/** Preserve the established touch/typing behavior: attaching is not typing. */
+internal enum class PhysicalKeyboardEvent {
+    CONNECTED,
+    DISCONNECTED,
+    TYPING,
+}
+
+internal fun virtualKeyboardAfterPhysicalEvent(
+    currentlyVirtual: Boolean,
+    event: PhysicalKeyboardEvent,
+): Boolean = when (event) {
+    PhysicalKeyboardEvent.CONNECTED -> currentlyVirtual
+    PhysicalKeyboardEvent.DISCONNECTED -> true
+    PhysicalKeyboardEvent.TYPING -> false
+}

@@ -62,4 +62,30 @@ class PhysicalKeyboardStateTest :
             val state = PhysicalKeyboardState()
             state.update(listOf(KeyboardDevice(false, true, false, true)), false) shouldBe false
         }
+
+        "connection alone preserves the virtual keyboard until physical typing starts" {
+            virtualKeyboardAfterPhysicalEvent(true, PhysicalKeyboardEvent.CONNECTED) shouldBe true
+            virtualKeyboardAfterPhysicalEvent(false, PhysicalKeyboardEvent.CONNECTED) shouldBe false
+            virtualKeyboardAfterPhysicalEvent(true, PhysicalKeyboardEvent.TYPING) shouldBe false
+        }
+
+        "detaching after typing restores the virtual keyboard in the same editor" {
+            val state = PhysicalKeyboardState()
+            var virtualKeyboard = true
+            state.update(listOf(keyboard), false) shouldBe true
+            virtualKeyboard = virtualKeyboardAfterPhysicalEvent(virtualKeyboard, PhysicalKeyboardEvent.CONNECTED)
+            virtualKeyboard shouldBe true
+            virtualKeyboard = virtualKeyboardAfterPhysicalEvent(virtualKeyboard, PhysicalKeyboardEvent.TYPING)
+            virtualKeyboard shouldBe false
+            state.update(emptyList(), false) shouldBe false
+            virtualKeyboardAfterPhysicalEvent(virtualKeyboard, PhysicalKeyboardEvent.DISCONNECTED) shouldBe true
+        }
+
+        "repeated detach and ordinary touch-only phone leave the virtual keyboard available" {
+            virtualKeyboardAfterPhysicalEvent(false, PhysicalKeyboardEvent.DISCONNECTED) shouldBe true
+            virtualKeyboardAfterPhysicalEvent(true, PhysicalKeyboardEvent.DISCONNECTED) shouldBe true
+            val state = PhysicalKeyboardState()
+            state.update(emptyList(), false) shouldBe false
+            state.update(listOf(mouse, virtual, mediaKeys), false) shouldBe null
+        }
     })

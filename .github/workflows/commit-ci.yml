@@ -46,7 +46,7 @@ jobs:
           roots = [ET.parse(x).getroot() for x in reports if 'PhysicalKeyboardStateTest' in x.name]
           assert roots, 'No keyboard test report'
           n = sum(int(x.attrib['tests']) for x in roots)
-          assert n >= 7, f'Expected at least 7 tests, got {n}'
+          assert n >= 10, f'Expected at least 10 tests, got {n}'
           assert all(int(x.attrib.get('failures', 0)) == 0 and int(x.attrib.get('errors', 0)) == 0 and int(x.attrib.get('skipped', 0)) == 0 for x in roots)
           print(f'Passed {n} keyboard-state regression cases')
           PY

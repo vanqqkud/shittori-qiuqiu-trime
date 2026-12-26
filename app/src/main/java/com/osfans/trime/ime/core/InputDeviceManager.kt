@@ -122,7 +122,7 @@ class InputDeviceManager(
     private fun evaluateOnKeyDownInner(service: TrimeInputMethodService) {
         useVirtualKeyboard = when (candidatesViewMode) {
             PopupCandidatesMode.SYSTEM_DEFAULT -> service.superEvaluateInputViewShown()
-            PopupCandidatesMode.INPUT_DEVICE -> false
+            PopupCandidatesMode.INPUT_DEVICE -> virtualKeyboardAfterPhysicalEvent(useVirtualKeyboard, PhysicalKeyboardEvent.TYPING)
             PopupCandidatesMode.ALWAYS_SHOW -> false
             PopupCandidatesMode.DISABLED -> true
         }
@@ -163,7 +163,10 @@ class InputDeviceManager(
     fun evaluateOnPhysicalKeyboardChanged(connected: Boolean): Boolean {
         if (candidatesViewMode != PopupCandidatesMode.INPUT_DEVICE) return false
         val wasVirtual = useVirtualKeyboard
-        useVirtualKeyboard = !connected
+        useVirtualKeyboard = virtualKeyboardAfterPhysicalEvent(
+            useVirtualKeyboard,
+            if (connected) PhysicalKeyboardEvent.CONNECTED else PhysicalKeyboardEvent.DISCONNECTED,
+        )
         return startedInputView && !wasVirtual && useVirtualKeyboard
     }
 
