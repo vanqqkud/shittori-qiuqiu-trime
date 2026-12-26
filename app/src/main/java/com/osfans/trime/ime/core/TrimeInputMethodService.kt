@@ -11,9 +11,12 @@ import android.content.IntentFilter
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.RectF
+import android.hardware.input.InputManager
 import android.inputmethodservice.InputMethodService
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.text.InputType
 import android.view.InputDevice
@@ -88,6 +91,17 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
             navBarManager.evaluate(it, useVirtualKeyboard)
         }
     }
+    // Use Android's generic input-device callback rather than Bluetooth broadcasts:
+    // this covers magnetic/USB keyboards, disconnects and switched-off keyboards
+    // without Bluetooth, accessibility or network permissions.
+    private val physicalKeyboardState = PhysicalKeyboardState()
+    private var hardwareInputManager: InputManager? = null
+    private val physicalKeyboardListener = object : InputManager.InputDeviceListener {
+        override fun onInputDeviceAdded(deviceId: Int) = refreshPhysicalKeyboardState()
+        override fun onInputDeviceRemoved(deviceId: Int) = refreshPhysicalKeyboardState()
+        override fun onInputDeviceChanged(deviceId: Int) = refreshPhysicalKeyboardState()
+    }
+
     private val rimeIntentReceiver = RimeIntentReceiver()
 
     private var lastCommittedText: String = ""
@@ -170,6 +184,35 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
         )
     }
 
+    private fun refreshPhysicalKeyboardState(
+        configuration: Configuration = resources.configuration,
+        refreshActiveView: Boolean = true,
+    ) {
+        val manager = hardwareInputManager ?: return
+        val keyboards = manager.inputDeviceIds.asSequence().mapNotNull { id ->
+            manager.getInputDevice(id)?.let {
+                KeyboardDevice(
+                    virtual = it.isVirtual,
+                    alphabetic = it.keyboardType == InputDevice.KEYBOARD_TYPE_ALPHABETIC,
+                    keyboardSource = it.supportsSource(InputDevice.SOURCE_KEYBOARD),
+                    external = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) it.isExternal else true,
+                )
+            }
+        }.toList()
+        // A detachable keyboard reported as an internal device may remain listed
+        // when its configuration says the hardware keyboard is hidden.
+        val hidden = configuration.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_YES
+        val connected = physicalKeyboardState.update(keyboards, hidden) ?: return
+        val restored = inputDeviceManager.evaluateOnPhysicalKeyboardChanged(connected)
+        if (restored && refreshActiveView && isInputViewShown) {
+            // We did not rotate the screen, so the framework did not recreate
+            // the input view. Re-run its normal editor/layout setup explicitly.
+            currentInputEditorInfo?.let { inputView?.startInput(it, restarting = false) }
+            decorLocationUpdated = false
+            decorView.requestLayout()
+        }
+    }
+
     override fun onCreate() {
         rime = RimeDaemon.createSession(javaClass.name)
         lifecycleScope.launch {
@@ -199,6 +242,12 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
         decorView = window.window!!.decorView
         contentView = decorView.findViewById(android.R.id.content)
         lastKnownConfig = Configuration(resources.configuration)
+        hardwareInputManager = getSystemService(INPUT_SERVICE) as? InputManager
+        hardwareInputManager?.registerInputDeviceListener(
+            physicalKeyboardListener,
+            Handler(Looper.getMainLooper()),
+        )
+        refreshPhysicalKeyboardState()
     }
 
     private fun handleRimeMessage(it: RimeMessage<*>) {
@@ -301,6 +350,8 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
     }
 
     override fun onDestroy() {
+        hardwareInputManager?.unregisterInputDeviceListener(physicalKeyboardListener)
+        hardwareInputManager = null
         InputFeedbackManager.destroy()
         inputView = null
         recreateInputViewPrefs.forEach {
@@ -350,6 +401,11 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
             super.onConfigurationChanged(newConfig)
         }
         lastKnownConfig.setTo(newConfig)
+        // Some magnetic or dock keyboards change configuration without
+        // changing their InputDevice ID. Recheck without requiring orientation.
+        if (diff and (ActivityInfo.CONFIG_KEYBOARD or ActivityInfo.CONFIG_KEYBOARD_HIDDEN) != 0) {
+            refreshPhysicalKeyboardState(newConfig)
+        }
     }
 
     private val contentSize = floatArrayOf(0f, 0f)
@@ -548,6 +604,9 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
         postRimeJob {
             updateRimeOption(this)
         }
+        // Recheck on the next editor in case the vendor delayed or coalesced
+        // the input-device callback while the IME was not showing.
+        refreshPhysicalKeyboardState(refreshActiveView = false)
         val (useVirtualKeyboard, useCandidatesView) =
             inputDeviceManager.evaluateOnStartInputView(attribute, this)
         if (useVirtualKeyboard) {

@@ -155,6 +155,18 @@ class InputDeviceManager(
         }
     }
 
+    /**
+     * Hot-plug events are independent of editor touch/key events. Keep the state
+     * even if the IME window is closed, but only request a view refresh while
+     * an input view has actually started.
+     */
+    fun evaluateOnPhysicalKeyboardChanged(connected: Boolean): Boolean {
+        if (candidatesViewMode != PopupCandidatesMode.INPUT_DEVICE) return false
+        val wasVirtual = useVirtualKeyboard
+        useVirtualKeyboard = !connected
+        return startedInputView && !wasVirtual && useVirtualKeyboard
+    }
+
     fun onFinishInputView() {
         startedInputView = false
     }
