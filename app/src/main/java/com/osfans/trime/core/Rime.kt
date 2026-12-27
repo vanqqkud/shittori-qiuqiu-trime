@@ -285,6 +285,13 @@ class Rime :
 
     override suspend fun setNullInputType(value: Boolean) = withRimeContext {
         isNullInputType = value
+        // An editor can restart without a schema notification. Initialize
+        // the status before queued key events; do not use obsolete layout state.
+        val status = getRimeStatus()
+        if (status.schemaId.isNotEmpty()) {
+            statusCached = status
+            updateSchemaCached(status)
+        }
     }
 
     override suspend fun getCandidates(

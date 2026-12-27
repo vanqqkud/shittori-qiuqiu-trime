@@ -17,6 +17,8 @@ class KeyAction(
 ) {
     constructor(token: String) : this(KeyActionToken.Plain(token))
 
+    internal val plainToken: String? = (token as? KeyActionToken.Plain)?.token
+
     var code = 0
         private set
     var modifier = 0

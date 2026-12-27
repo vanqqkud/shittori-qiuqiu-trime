@@ -342,7 +342,7 @@ class CommonKeyboardActionListener {
                 }
 
                 if (action.modifier == 0 && KeyboardSwitcher.currentKeyboard.isOnlyShiftOn && shouldHookShiftKey) {
-                    onKey(action.code, 0)
+                    sendKey(action.code, 0, action.plainToken)
                     return
                 }
 
@@ -353,7 +353,7 @@ class CommonKeyboardActionListener {
                     else -> action.modifier
                 }
 
-                onKey(action.code, modifier)
+                sendKey(action.code, modifier, action.plainToken)
             }
 
             private fun isNavigationKey(keyCode: Int): Boolean = keyCode in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_RIGHT ||
@@ -363,7 +363,16 @@ class CommonKeyboardActionListener {
             override fun onKey(
                 keyEventCode: Int,
                 metaState: Int,
+            ) = sendKey(keyEventCode, metaState, null)
+
+            private fun sendKey(
+                keyEventCode: Int,
+                metaState: Int,
+                actionToken: String?,
             ) {
+                val rawDigit = keyEventCode.takeIf { it in KeyEvent.KEYCODE_2..KeyEvent.KEYCODE_9 }
+                    ?.minus(KeyEvent.KEYCODE_0)
+                val legacyDigit = legacyT9Digit(actionToken, rawDigit)
                 // An uppercase letter key (e.g. from `{x: A}`) is passed to
                 // rime as the uppercase keysym with Shift, matching what a
                 // physical keyboard reports via the unicode char, so that
@@ -386,6 +395,22 @@ class CommonKeyboardActionListener {
                 }
                 val modifiers = KeyModifiers.fromMetaState(m).modifiers
                 service.postRimeJob {
+                    // A delayed layout refresh can leave the legacy T9 touch
+                    // buttons visible even though the engine is already dual.
+                    // Check the actual session on the Rime thread, not a UI cache.
+                    if (legacyDigit != null) {
+                        val functionDigit = dualT9FunctionDigit(selectedSchemaId(), legacyDigit)
+                        if (functionDigit != null) {
+                            val functionValue = RimeKeyEvent.getKeycodeByName("F$functionDigit")
+                            val functionModifiers = KeyModifiers.fromMetaState(
+                                KeyEvent.META_CTRL_ON or KeyEvent.META_ALT_ON,
+                            ).modifiers
+                            if (!processKey(functionValue, functionModifiers)) {
+                                Timber.w("Dual T9 compatibility event was not handled")
+                            }
+                            return@postRimeJob
+                        }
+                    }
                     if (service.hookKeyboard(keyEventCode, m)) {
                         Timber.d("handleKey: hook")
                         return@postRimeJob

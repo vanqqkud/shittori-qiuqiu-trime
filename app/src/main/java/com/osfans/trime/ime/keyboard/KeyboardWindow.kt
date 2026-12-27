@@ -80,7 +80,7 @@ class KeyboardWindow :
     private val presetKeyboardIds = theme.presetKeyboards.keys.toList()
     private var currentKeyboardId = ""
     private var lastKeyboardId = ""
-    private var lastLockKeyboardId = ""
+    private val layoutMemory = KeyboardLayoutMemory()
     private var tempAsciiMode: Boolean? = null
     private val cachedKeyboards = mutableMapOf<String, Pair<Keyboard, KeyboardView>>()
     private val currentKeyboard: Keyboard? get() = cachedKeyboards[currentKeyboardId]?.first
@@ -176,7 +176,7 @@ class KeyboardWindow :
 
         keyboard.also {
             runBlocking { _currentKeyboardHeight.emit(it.keyboardHeight) }
-            if (it.isLock) lastLockKeyboardId = target
+            layoutMemory.onAttached(rime.run { statusCached }.schemaId, target, it.isLock)
             dispatchCapsState(it::setShifted)
 
             val currentMode = rime.run { statusCached }.isAsciiMode
@@ -220,23 +220,29 @@ class KeyboardWindow :
 
     private fun evalKeyboard(id: String): String {
         val currentIdx = presetKeyboardIds.indexOfFirst { currentKeyboardId == it }
+        val schemaId = rime.run { statusCached }.schemaId
         val dot =
             when (id) {
                 ".default" -> smartMatchKeyboard()
                 ".prior" -> presetKeyboardIds.getOrNull(currentIdx - 1) ?: currentKeyboardId
                 ".next" -> presetKeyboardIds.getOrNull(currentIdx + 1) ?: currentKeyboardId
                 ".last" -> lastKeyboardId
-                ".last_lock" -> lastLockKeyboardId
+                ".last_lock" -> layoutMemory.lastLockFor(schemaId)
                 ".ascii" -> {
                     var ascii = currentKeyboard?.asciiKeyboard
                     if (ascii.isNullOrEmpty()) {
-                        ascii = lastLockKeyboardId
+                        ascii = layoutMemory.lastLockFor(schemaId)
                     }
                     if (presetKeyboardIds.contains(ascii)) ascii else currentKeyboardId
                 }
                 else -> {
                     id.ifEmpty {
-                        if (currentKeyboard?.isLock == true) currentKeyboardId else lastLockKeyboardId
+                        layoutMemory.normalEditorLayout(
+                            schemaId,
+                            currentKeyboardId,
+                            currentKeyboard?.isLock == true,
+                            smartMatchKeyboard(),
+                        )
                     }
                 }
             }
@@ -252,15 +258,19 @@ class KeyboardWindow :
     }
 
     fun switchKeyboard(to: String) {
-        val target = evalKeyboard(to)
         ContextCompat.getMainExecutor(service).execute {
-            if (cachedKeyboards.containsKey(target)) {
-                if (target == currentKeyboardId) return@execute
+            // Resolve against the latest schema at the moment the UI changes.
+            val target = evalKeyboard(to)
+            if (cachedKeyboards.containsKey(target) && target == currentKeyboardId) {
+                currentKeyboard?.let {
+                    layoutMemory.onAttached(rime.run { statusCached }.schemaId, target, it.isLock)
+                }
+                return@execute
             }
             detachCurrentView()
             attachKeyboard(target)
+            Timber.d("Switched to keyboard: $target")
         }
-        Timber.d("Switched to keyboard: $target")
     }
 
     fun refreshKeyboards(isAll: Boolean = false) {
