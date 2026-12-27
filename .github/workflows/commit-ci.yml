@@ -73,7 +73,7 @@ jobs:
           mapfile -t apks < <(find app/build/outputs/apk/debug -type f -name '*.apk')
           test "${#apks[@]}" -eq 1
           mkdir -p dist
-          cp "${apks[0]}" "dist/球球同文v1.0.6.apk"
+          cp "${apks[0]}" "dist/Qiuqiu-v1.0.6-icon.apk"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs dist/*.apk | tee dist/APK-signature.txt
           "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging dist/*.apk | tee dist/APK-metadata.txt
           grep -q "name='com.osfans.trime.qiuqiu'" dist/APK-metadata.txt
@@ -82,6 +82,11 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump resources dist/*.apk > resource-dump.txt
           grep -F -A 8 "string/trime_app_slogan" resource-dump.txt | tee dist/IME-label.txt
           grep -Fq "球球同文_手机平板" dist/IME-label.txt
+          grep -F -A 4 "drawable/qiuqiu_app_icon_adaptive" resource-dump.txt | tee dist/Icon-resources.txt
+          grep -F -A 4 "drawable/qiuqiu_app_icon_monochrome" resource-dump.txt | tee -a dist/Icon-resources.txt
+          grep -F -A 5 "mipmap/ic_app_icon" resource-dump.txt | tee -a dist/Icon-resources.txt
+          grep -Fq "drawable/qiuqiu_app_icon_adaptive" dist/Icon-resources.txt
+          grep -Fq "drawable/qiuqiu_app_icon_monochrome" dist/Icon-resources.txt
           (cd dist; sha256sum *.apk > SHA256SUMS.txt)
           cp app/build/test-results/testDebugUnitTest/TEST-*PhysicalKeyboardStateTest*.xml dist/
           cp app/build/test-results/testDebugUnitTest/TEST-*QiuqiuKeyboardLayoutTest*.xml dist/
