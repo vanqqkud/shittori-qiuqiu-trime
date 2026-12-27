@@ -53,7 +53,7 @@ class SwitcherSettings {
     bool result =
         levers->select_schemas(switcher, input, static_cast<int>(length));
     if (result) {
-      levers->save_settings((RimeCustomSettings*)switcher);
+      result = levers->save_settings((RimeCustomSettings*)switcher);
     }
     delete[] input;
     return result;

@@ -26,6 +26,8 @@ interface RimeApi {
 
     suspend fun deploy(skipImport: Boolean = false)
 
+    suspend fun applyEnabledSchemata(schemaIds: Array<String>)
+
     suspend fun updateConfig()
 
     suspend fun syncUserData(): Boolean

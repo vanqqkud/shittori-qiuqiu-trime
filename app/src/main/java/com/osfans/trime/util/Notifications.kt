@@ -9,6 +9,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.os.Build
 import androidx.core.app.NotificationCompat
@@ -40,16 +41,23 @@ object DeployNotification {
     private const val PARTIAL_COPY_MESSAGE_ID = 2332
     private const val EXTERNAL_SYNC_FALLBACK_MESSAGE_ID = 2333
 
+    private val mascot by lazy {
+        BitmapFactory.decodeResource(appContext.resources, R.drawable.qiuqiu_app_icon_adaptive)
+    }
+
+    fun brandedBuilder(): NotificationCompat.Builder =
+        NotificationCompat.Builder(appContext, CHANNEL_ID)
+            .setContentTitle(appContext.getString(R.string.trime_app_name))
+            .setSmallIcon(R.drawable.ic_qiuqiu_notification)
+            .setLargeIcon(mascot)
+
     fun ensureChannel() {
-        createNotificationChannel(CHANNEL_ID, appContext.getString(R.string.rime_daemon))
+        createNotificationChannel(CHANNEL_ID, appContext.getString(R.string.trime_app_name))
     }
 
     fun showProgress() {
         ensureChannel()
-        NotificationCompat
-            .Builder(appContext, CHANNEL_ID)
-            .setContentTitle(appContext.getString(R.string.rime_daemon))
-            .setSmallIcon(R.drawable.ic_baseline_refresh_reversed_24)
+        brandedBuilder()
             .setContentText(appContext.getString(R.string.deploy_progress))
             .setProgress(0, 0, true)
             .setOngoing(true)
@@ -61,10 +69,7 @@ object DeployNotification {
 
     fun showSuccess() {
         ensureChannel()
-        NotificationCompat
-            .Builder(appContext, CHANNEL_ID)
-            .setContentTitle(appContext.getString(R.string.rime_daemon))
-            .setSmallIcon(R.drawable.ic_baseline_refresh_reversed_24)
+        brandedBuilder()
             .setColor(Color.GREEN)
             .setContentText(appContext.getString(R.string.deploy_finish))
             .setOngoing(false)
@@ -77,10 +82,7 @@ object DeployNotification {
 
     fun showFailure(contentIntent: PendingIntent) {
         ensureChannel()
-        NotificationCompat
-            .Builder(appContext, CHANNEL_ID)
-            .setContentTitle(appContext.getString(R.string.rime_daemon))
-            .setSmallIcon(R.drawable.ic_baseline_warning_24)
+        brandedBuilder()
             .setColor(Color.YELLOW)
             .setContentText(appContext.getString(R.string.view_deploy_failure_log))
             .setContentIntent(contentIntent)
@@ -120,10 +122,7 @@ object DeployNotification {
             stats.bytesCopied,
         )
         ensureChannel()
-        NotificationCompat
-            .Builder(appContext, CHANNEL_ID)
-            .setContentTitle(appContext.getString(R.string.rime_daemon))
-            .setSmallIcon(R.drawable.ic_baseline_warning_24)
+        brandedBuilder()
             .setContentText(appContext.getString(R.string.sync_partial_copy_failure))
             .setStyle(
                 NotificationCompat
@@ -156,10 +155,7 @@ object DeployNotification {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
         ensureChannel()
-        NotificationCompat
-            .Builder(appContext, CHANNEL_ID)
-            .setContentTitle(appContext.getString(R.string.rime_daemon))
-            .setSmallIcon(R.drawable.ic_baseline_warning_24)
+        brandedBuilder()
             .setContentText(message)
             .setStyle(NotificationCompat.BigTextStyle().bigText(message))
             .setContentIntent(contentIntent)

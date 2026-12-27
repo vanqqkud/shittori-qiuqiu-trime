@@ -125,9 +125,7 @@ object RimeDaemon {
         buildAction: NotificationCompat.Builder.() -> Unit,
     ) {
         val builder =
-            NotificationCompat
-                .Builder(appContext, DeployNotification.CHANNEL_ID)
-                .setContentTitle(appContext.getString(R.string.rime_daemon))
+            DeployNotification.brandedBuilder()
         builder.buildAction()
         builder.build().let { notificationManager.notify(id, it) }
     }
@@ -139,8 +137,6 @@ object RimeDaemon {
         val id = restartId++
         if (!fullCheck) {
             sendNotification(id) {
-                setSmallIcon(R.drawable.ic_baseline_sync_24)
-                setContentTitle(appContext.getString(R.string.rime_daemon))
                 setContentText(appContext.getString(R.string.restarting_rime))
                 setOngoing(true)
                 setProgress(100, 0, true)

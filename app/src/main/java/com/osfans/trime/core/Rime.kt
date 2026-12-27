@@ -95,6 +95,20 @@ class Rime :
     }
 
     override suspend fun deploy(skipImport: Boolean) = RimeMaintenanceMutex.withLock {
+        deployLocked(skipImport)
+    }
+
+    override suspend fun applyEnabledSchemata(schemaIds: Array<String>) = persistSchemaSelection(
+        save = { setEnabledSchemata(schemaIds) },
+        compile = { deployLocked(skipImport = true) },
+        publish = {
+            if (RimeDataSync.usesExternalSync(appContext)) {
+                RimeDataSync.exportConfigFilesToExternal(appContext).getOrThrow()
+            }
+        },
+    )
+
+    private suspend fun deployLocked(skipImport: Boolean) {
         if (RimeDataSync.usesExternalSync()) {
             if (!RimeDataSync.hasExternalAccess(appContext)) {
                 ExternalSyncFallback.fallbackToAppStorage(appContext)
