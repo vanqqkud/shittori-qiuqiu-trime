@@ -38,11 +38,16 @@ internal class KeyboardLayoutMemory {
         // The legacy Shittori T9 layout sends ordinary digits. The dual schema
         // reserves those digits for numbers/candidate selection, not T9 spelling.
         private fun isCompatible(schemaId: String, layoutId: String): Boolean =
-            schemaId != QIUQIU_DUAL_SCHEMA || layoutId != "shittori_t9"
+            !isQiuqiuDualSchema(schemaId) || layoutId != "shittori_t9"
     }
 }
 
-internal const val QIUQIU_DUAL_SCHEMA = "shittori_pad_dual"
+// Keep the earlier ID compatible for users who have not yet migrated their schema.
+internal const val QIUQIU_DUAL_SCHEMA = "rime_qiuqiu"
+internal const val QIUQIU_LEGACY_DUAL_SCHEMA = "shittori_pad_dual"
+
+private fun isQiuqiuDualSchema(schemaId: String): Boolean =
+    schemaId == QIUQIU_DUAL_SCHEMA || schemaId == QIUQIU_LEGACY_DUAL_SCHEMA
 
 /**
  * Recover intent from the original touch action, not from the digit keysym.
@@ -55,4 +60,4 @@ internal fun legacyT9Digit(token: String?, rawDigit: Int?): Int? {
 }
 
 internal fun dualT9FunctionDigit(schemaId: String, legacyDigit: Int?): Int? =
-    if (schemaId == QIUQIU_DUAL_SCHEMA && legacyDigit != null && legacyDigit in 2..9) legacyDigit else null
+    if (isQiuqiuDualSchema(schemaId) && legacyDigit != null && legacyDigit in 2..9) legacyDigit else null

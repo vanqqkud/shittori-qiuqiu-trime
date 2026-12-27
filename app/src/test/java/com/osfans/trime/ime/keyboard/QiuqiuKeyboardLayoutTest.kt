@@ -97,4 +97,45 @@ class QiuqiuKeyboardLayoutTest {
             assertNull(dualT9FunctionDigit(schema, legacyT9Digit("T9_6", 6)))
         }
     }
+
+    @Test
+    fun `renamed schema keeps the expected stable ID`() {
+        assertEquals("rime_qiuqiu", dual)
+        assertEquals(6, dualT9FunctionDigit(dual, legacyT9Digit("T9_6", 6)))
+    }
+
+    @Test
+    fun `previous dual schema remains protected during migration`() {
+        val previous = QIUQIU_LEGACY_DUAL_SCHEMA
+        assertEquals("shittori_pad_dual", previous)
+        val memory = KeyboardLayoutMemory()
+        memory.onAttached(previous, legacy, true)
+        assertEquals("", memory.lastLockFor(previous))
+        assertEquals(previous, memory.normalEditorLayout(previous, legacy, true, previous))
+        for (digit in 2..9) {
+            assertEquals(digit, dualT9FunctionDigit(previous, legacyT9Digit("T9_$digit", digit)))
+        }
+    }
+
+    @Test
+    fun `renamed schema does not inherit old locked layout when switching`() {
+        val previous = QIUQIU_LEGACY_DUAL_SCHEMA
+        val memory = KeyboardLayoutMemory()
+        memory.onAttached(previous, previous, true)
+        assertEquals(dual, memory.normalEditorLayout(dual, previous, true, dual))
+        assertEquals("", memory.lastLockFor(dual))
+        memory.onAttached(dual, dual, false)
+        assertEquals(dual, memory.normalEditorLayout(dual, "number", false, dual))
+    }
+
+    @Test
+    fun `migration aliases preserve explicit numeric actions`() {
+        for (schema in listOf(dual, QIUQIU_LEGACY_DUAL_SCHEMA)) {
+            for (digit in 2..9) {
+                for (token in listOf("$digit", "Digit$digit", "PadDual_T9_$digit", null)) {
+                    assertNull(dualT9FunctionDigit(schema, legacyT9Digit(token, digit)))
+                }
+            }
+        }
+    }
 }
