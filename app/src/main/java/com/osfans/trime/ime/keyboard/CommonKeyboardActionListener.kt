@@ -177,6 +177,12 @@ class CommonKeyboardActionListener {
 
                 when (action.command) {
                     "liquid_keyboard" -> handleLiquidKeyboard(arg)
+                    "qiuqiu_punctuation" -> {
+                        if (!liquidWindow.showQuickPunctuation(arg == "en")) {
+                            // Older/non-Shittori themes may not define the categories.
+                            keyboardWindow.switchKeyboard("symbols")
+                        }
+                    }
                     "menu_keyboard" -> windowManager.attachWindow(SwitchOptionWindow())
                     "clipboard_window" -> handleClipboardWindow(arg)
                     "set_color_scheme" -> handleColorScheme(arg)
@@ -432,7 +438,6 @@ class CommonKeyboardActionListener {
 
             override fun onText(input: String) {
                 if (input.isEmpty()) return
-                Timber.d("onText: $input")
                 val status = rime.run { statusCached }
                 if (!input[0].isAsciiPrintable() && status.isComposing) {
                     service.postRimeJob { commitComposition() }

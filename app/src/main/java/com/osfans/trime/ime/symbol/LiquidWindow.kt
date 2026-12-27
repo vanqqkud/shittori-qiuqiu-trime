@@ -91,6 +91,33 @@ class LiquidWindow :
 
     override fun onDetached() {}
 
+    /**
+     * Open a bounded, scrollable punctuation board directly from the T9 layout.
+     * Reuse the theme's original liquid categories without changing their tabs
+     * or changing the current Rime schema / ASCII mode.
+     */
+    fun showQuickPunctuation(english: Boolean): Boolean {
+        val id = if (english) "ascii" else "cn"
+        val index = theme.liquidKeyboard.keyboards.indexOfFirst {
+            it.id == id && it.type == LiquidData.Type.SINGLE
+        }
+        if (index < 0) return false
+        windowManager.attachWindow(LiquidWindow)
+        currentDataType = LiquidData.Type.SINGLE
+        liquidLayout.tabsUi.activateTab(index)
+        val category = LiquidData.getDataByIndex(index).map { it.text }
+        val legacy = if (english) {
+            emptyList()
+        } else {
+            (0..19).mapNotNull { theme.presetKeys["Punc$it"]?.commit }
+        }
+        val items = quickPunctuationItems(category, legacy)
+            .map { LiquidKeyboard.KeyItem(it) }
+        submitData(items)
+        liquidLayout.recyclerView.scrollToPosition(0)
+        return true
+    }
+
     fun setDataByIndex(i: Int) {
         val tag = LiquidData.getTagList()[i]
         currentDataType = tag.type

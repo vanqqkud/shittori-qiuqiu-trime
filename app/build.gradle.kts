@@ -25,8 +25,8 @@ android {
         applicationId = "com.osfans.trime"
         minSdk = 21
         targetSdk = 36
-        versionCode = 20261228
-        versionName = "1.0.4"
+        versionCode = 20261229
+        versionName = "1.0.5"
 
         multiDexEnabled = true
         buildConfigField("String", "BUILDER", "\"${project.builder}\"")
@@ -70,7 +70,7 @@ android {
         debug {
             applicationIdSuffix = ".qiuqiu"
 
-            resValue("string", "trime_app_name", "Shittori雾凇_手机平板_球球v1.0.4")
+            resValue("string", "trime_app_name", "球球同文v1.0.5")
         }
         all {
             // remove META-INF/version-control-info.textproto

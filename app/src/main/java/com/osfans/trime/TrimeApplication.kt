@@ -92,41 +92,22 @@ class TrimeApplication : Application() {
         }
         instance = this
         try {
-            if (BuildConfig.DEBUG) {
-                Timber.plant(
-                    object : Timber.DebugTree() {
-                        override fun createStackElementTag(element: StackTraceElement): String = "${super.createStackElementTag(element)}|${element.fileName}:${element.lineNumber}"
+            // Keep the independent debug-signed test APK, but do not format
+            // or print keystroke/candidate-level debug logs on the hot path.
+            Timber.plant(
+                object : Timber.Tree() {
+                    override fun isLoggable(tag: String?, priority: Int): Boolean = priority >= Log.INFO
 
-                        override fun log(
-                            priority: Int,
-                            tag: String?,
-                            message: String,
-                            t: Throwable?,
-                        ) {
-                            super.log(
-                                priority,
-                                "[${Thread.currentThread().name}] ${tag?.substringBefore('|')}",
-                                "${tag?.substringAfter('|')}] $message",
-                                t,
-                            )
-                        }
-                    },
-                )
-            } else {
-                Timber.plant(
-                    object : Timber.Tree() {
-                        override fun log(
-                            priority: Int,
-                            tag: String?,
-                            message: String,
-                            t: Throwable?,
-                        ) {
-                            if (priority < Log.INFO) return
-                            Log.println(priority, "[${Thread.currentThread().name}]", message)
-                        }
-                    },
-                )
-            }
+                    override fun log(
+                        priority: Int,
+                        tag: String?,
+                        message: String,
+                        t: Throwable?,
+                    ) {
+                        Log.println(priority, "[${Thread.currentThread().name}]", message)
+                    }
+                },
+            )
             val sharedPreferences = PreferenceManager.getDefaultSharedPreferences(applicationContext)
             val appPrefs = AppPrefs.initDefault(sharedPreferences)
             // record last pid for crash logs

@@ -11,6 +11,10 @@ add_link_options("LINKER:--hash-style=both,--build-id=none")
 
 set(CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake" ${CMAKE_MODULE_PATH})
 
+# Qiuqiu test APK retains debug signing, but native input processing should
+# not run with unoptimized C/C++ code. Release configurations stay unchanged.
+add_compile_options("$<$<AND:$<CONFIG:Debug>,$<COMPILE_LANGUAGE:C,CXX>>:-O2>")
+
 # general options
 option(BUILD_SHARED_LIBS "" OFF)
 option(BUILD_TESTING "" OFF)
