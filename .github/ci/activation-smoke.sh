@@ -151,12 +151,18 @@ adb uninstall "$fixture"
 # in a new instance with a null saved state. Do not open another settings page.
 adb install --no-incremental test.apk
 sleep 2
+adb logcat -c
 adb shell am start -W -n "$fixture/.Start"
 sleep 4
 adb shell dumpsys activity activities > original.txt
 grep -iE 'ResumedActivity|topResumedActivity' original.txt | grep -i 'com.android.settings'
-adb shell am start -W -n "$fixture/.Start"
+# am start by itself simply brings the current task (including settings) to the front.
+# NEW_TASK | MULTIPLE_TASK forces a real second instance instead of onNewIntent.
+adb shell am start -W -f 0x18000000 -n "$fixture/.Start"
 sleep 4
+adb logcat -d -s QQFixture ActivityTaskManager > reentry.log
+test "$(grep -c 'QQFixture: profile ready' reentry.log)" -eq 2
+test "$(grep -c 'START .*act=android.settings.INPUT_METHOD_SETTINGS' reentry.log)" -eq 1
 adb shell dumpsys activity activities > repeat.txt
 grep -iE 'ResumedActivity|topResumedActivity' repeat.txt | grep -F "$fixture"
 adb shell uiautomator dump /data/local/tmp/reentry.xml
