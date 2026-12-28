@@ -6,6 +6,7 @@
 package com.osfans.trime.ui.main.settings
 
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
@@ -19,6 +20,7 @@ import com.osfans.trime.data.base.DataManager
 import com.osfans.trime.data.prefs.AppPrefs
 import com.osfans.trime.data.prefs.PreferenceDelegate
 import com.osfans.trime.data.sync.DataStorageMode
+import com.osfans.trime.data.sync.DownloadBackup
 import com.osfans.trime.data.sync.RimeDataSync
 import com.osfans.trime.data.sync.SafDisplayPath
 import com.osfans.trime.data.sync.UserDbMigration
@@ -41,6 +43,29 @@ class ProfileSettingsFragment : PaddingPreferenceFragment() {
     private val backgroundSyncEnable = prefs.periodicBackgroundSync
     private val lastSyncTime by prefs.lastBackgroundSyncTime
     private val lastSyncStatus by prefs.lastBackgroundSyncStatus
+
+    private var downloads: SwitchPreferenceCompat? = null
+
+    private fun refreshBackup() {
+        val ctx = context ?: return
+        val state = ctx.getSharedPreferences("integrated", 0)
+        downloads?.apply {
+            isEnabled = !RimeDataSync.usesExternalSync(ctx)
+            isChecked = DownloadBackup.enabled(ctx)
+            summary = when {
+                !isEnabled -> "当前使用你指定的外部备份目录，不再自动写入下载目录。"
+                !isChecked -> "仅在应用内保存。卸载前请自行备份，已有的下载文件不会被删除。"
+                else -> {
+                    val status = when (state.getString(DownloadBackup.STATUS, null)) {
+                        "saved" -> "上次备份成功。"
+                        "failed" -> "上次外部备份失败，本机输入不受影响，可点「立即同步用户数据」重试。"
+                        else -> "首次同步生成词库后开始备份。"
+                    }
+                    status + "学习词汇以明文保存在 Download/RimeQQ，卸载后仍可能保留。请勿转发该目录。"
+                }
+            }
+        }
+    }
 
     private var pendingPickerCancelToAppStorage = false
     private var pendingResetDataPath = false
@@ -102,6 +127,7 @@ class ProfileSettingsFragment : PaddingPreferenceFragment() {
     }
 
     private fun updateStorageModeUi() {
+        refreshBackup()
         val externalSync = RimeDataSync.usesExternalSync()
         if (::dataPathPreference.isInitialized) {
             dataPathPreference.isEnabled = externalSync
@@ -132,8 +158,11 @@ class ProfileSettingsFragment : PaddingPreferenceFragment() {
                 runCatching {
                     withContext(Dispatchers.IO) {
                         RimeDataSync.persistTreeUri(ctx, uri)
-                        RimeDataSync.importToLocal(ctx).getOrThrow()
-                        viewModel.rime.runOnReady { deploy(skipImport = true) }
+                        check(RimeDataSync.hasExternalAccess(ctx))
+                        viewModel.rime.runOnReady {
+                            selectedSchemaId()
+                            check(syncUserData())
+                        }
                     }
                 }.onSuccess {
                     updateDataPathSummary()
@@ -141,6 +170,7 @@ class ProfileSettingsFragment : PaddingPreferenceFragment() {
                 }.onFailure {
                     if (onCancelToAppStorage) {
                         fallbackToAppStorage()
+                        ctx.toast(R.string.setup__data_path_import_failed)
                     } else {
                         withContext(Dispatchers.IO) {
                             RimeDataSync.clearExternalTree(ctx)
@@ -216,6 +246,23 @@ class ProfileSettingsFragment : PaddingPreferenceFragment() {
         preferenceScreen = preferenceManager.createPreferenceScreen(ctx).apply {
             addCategory(R.string.storage) {
                 isIconSpaceReserved = false
+                if (Build.VERSION.SDK_INT >= 29) {
+                    addPreference(
+                        SwitchPreferenceCompat(ctx).apply {
+                            isIconSpaceReserved = false
+                            isPersistent = false
+                            title = "自动备份学习词库到下载目录"
+                            isChecked = DownloadBackup.enabled(ctx)
+                            setOnPreferenceChangeListener { _, newValue ->
+                                ctx.getSharedPreferences("integrated", 0).edit()
+                                    .putBoolean(DownloadBackup.ENABLED, newValue as Boolean).apply()
+                                refreshBackup()
+                                true
+                            }
+                            downloads = this
+                        },
+                    )
+                }
                 val storageModes = DataStorageMode.entries
                 addPreference(
                     ListPreference(ctx).apply {
@@ -271,11 +318,16 @@ class ProfileSettingsFragment : PaddingPreferenceFragment() {
                             runCatching {
                                 viewModel.rime.runOnReady { syncUserData() }
                             }.onSuccess { success ->
+                                refreshBackup()
                                 ctx.toast(
                                     when {
                                         !success -> R.string.sync_user_data_failure
                                         RimeDataSync.usesExternalSync(ctx) ->
                                             R.string.sync_user_data_success_external
+                                        DownloadBackup.enabled(ctx) &&
+                                            ctx.getSharedPreferences("integrated", 0)
+                                                .getString(DownloadBackup.STATUS, null) == "failed" ->
+                                            R.string.sync_partial_copy_failure
                                         else -> R.string.sync_user_data_success
                                     },
                                 )
@@ -290,7 +342,7 @@ class ProfileSettingsFragment : PaddingPreferenceFragment() {
                         key = AppPrefs.Profile.PERIODIC_BACKGROUND_SYNC
                         isIconSpaceReserved = false
                         setTitle(R.string.periodic_background_sync)
-                        setDefaultValue(false)
+                        setDefaultValue(true)
                         summaryProvider = Preference.SummaryProvider<SwitchPreferenceCompat> {
                             if (backgroundSyncEnable.getValue()) {
                                 val lastTime: String

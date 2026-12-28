@@ -24,6 +24,10 @@ jobs:
           submodules: recursive
           fetch-depth: 0
           persist-credentials: false
+      - name: Reject folder prompts during activation
+        run: |
+          if grep -RE 'OpenDocumentTree|OPEN_DOCUMENT_TREE|DocumentsContract|launchDataPathPicker' app/src/main/java/com/osfans/trime/ui/setup; then exit 1; fi
+          grep -F 'DATA_STORAGE_MODE, DataStorageMode.APP_STORAGE' app/src/main/java/com/osfans/trime/data/prefs/AppPrefs.kt
       - name: Setup Java
         uses: actions/setup-java@v6
         with:
@@ -43,7 +47,7 @@ jobs:
           python3 - <<'PY'
           import pathlib, xml.etree.ElementTree as ET
           reports = list(pathlib.Path('app/build/test-results/testDebugUnitTest').glob('TEST-*.xml'))
-          for name, minimum in [('PhysicalKeyboardStateTest', 10), ('QiuqiuKeyboardLayoutTest', 14), ('QuickPunctuationTest', 6), ('SchemaDeploymentTest', 5), ('IntegratedProfileTest', 15)]:
+          for name, minimum in [('PhysicalKeyboardStateTest', 10), ('QiuqiuKeyboardLayoutTest', 14), ('QuickPunctuationTest', 6), ('SchemaDeploymentTest', 5), ('IntegratedProfileTest', 27)]:
               roots = [ET.parse(x).getroot() for x in reports if name in x.name]
               assert roots, f'No {name} report'
               n = sum(int(x.attrib['tests']) for x in roots)
@@ -76,12 +80,12 @@ jobs:
           cp "${apks[0]}" "dist/Core-only.apk"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs dist/*.apk | tee dist/APK-signature.txt
           "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging dist/*.apk | tee dist/APK-metadata.txt
-          grep -q "name='com.osfans.trime.qiuqiu.integrated'" dist/APK-metadata.txt
+          grep -q "name='com.osfans.trime.qiuqiu.integrated.r2'" dist/APK-metadata.txt
           grep -q "versionName='1.0.7'" dist/APK-metadata.txt
-          grep -q "球球同文v1.0.7整合版" dist/APK-metadata.txt
+          grep -q "球球同文v1.0.7整合版 R2" dist/APK-metadata.txt
           "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump resources dist/*.apk > resource-dump.txt
           grep -F -A 8 "string/trime_app_slogan" resource-dump.txt | tee dist/IME-label.txt
-          grep -Fq "球球同文_手机平板（整合版）" dist/IME-label.txt
+          grep -Fq "球球同文_手机平板（整合版 R2）" dist/IME-label.txt
           grep -F -A 4 "drawable/qiuqiu_app_icon_adaptive" resource-dump.txt | tee dist/Icon-resources.txt
           grep -F -A 4 "drawable/qiuqiu_app_icon_monochrome" resource-dump.txt | tee -a dist/Icon-resources.txt
           grep -F -A 5 "mipmap/ic_app_icon" resource-dump.txt | tee -a dist/Icon-resources.txt
@@ -124,3 +128,21 @@ jobs:
           path: app/build/test-results/testDebugUnitTest/
           if-no-files-found: ignore
           retention-days: 30
+  activation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@v4
+      - name: Prepare disposable Android 15 AVD
+        run: |
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          sdkmanager --install "platforms;android-36" "build-tools;36.0.0" "platform-tools" "emulator" "system-images;android-35;google_apis;x86_64"
+      - name: Exercise actual activation and backup classes with a disposable test IME
+        run: bash .github/ci/activation-smoke.sh

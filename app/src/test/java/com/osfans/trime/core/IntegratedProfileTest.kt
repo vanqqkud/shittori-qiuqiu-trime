@@ -2,7 +2,10 @@
 package com.osfans.trime.core
 
 import com.osfans.trime.data.base.IntegratedProfile
+import com.osfans.trime.data.sync.DownloadBackup
 import com.osfans.trime.data.sync.IntegratedFolder
+import com.osfans.trime.ui.setup.Activation
+import com.osfans.trime.ui.setup.Activation.Step
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -12,6 +15,76 @@ import org.junit.Test
 import java.nio.file.Files
 
 class IntegratedProfileTest {
+    @Test fun onlyOwnInstallationSnapshot() {
+        val tmp = Files.createTempDirectory("backup").toFile()
+        try {
+            tmp.resolve("installation.yaml").writeText("installation_id: \"a-b-1\"")
+            tmp.resolve("sync/other/rime_ice.userdb.txt").apply { parentFile!!.mkdirs(); writeText("other") }
+            assertTrue(DownloadBackup.snapshot(tmp) == null)
+            val expected = tmp.resolve("sync/a-b-1/rime_ice.userdb.txt")
+            expected.parentFile!!.mkdirs()
+            expected.writeText("fixture")
+            assertEquals(expected, DownloadBackup.snapshot(tmp))
+        } finally {
+            tmp.deleteRecursively()
+        }
+    }
+    @Test fun neverPublishEmptyFileOrLiveUserDb() {
+        val tmp = Files.createTempDirectory("backup").toFile()
+        try {
+            tmp.resolve("installation.yaml").writeText("installation_id: a-b-1")
+            tmp.resolve("sync/a-b-1/rime_ice.userdb.txt").apply { parentFile!!.mkdirs(); writeText("") }
+            tmp.resolve("rime_ice.userdb").writeText("live")
+            assertTrue(DownloadBackup.snapshot(tmp) == null)
+        } finally {
+            tmp.deleteRecursively()
+        }
+    }
+    @Test fun snapshotIdMustBeAnIsolatedName() {
+        for (id in listOf("..", "a/b", "a.b", "../../db", "", "x".repeat(81))) {
+            assertTrue(DownloadBackup.installationId("installation_id: $id") == null)
+        }
+        assertEquals("clean_ID-1", DownloadBackup.installationId("installation_id: clean_ID-1"))
+    }
+
+    @Test fun freshInstallStartsWithSystemEnableNotAFolder() {
+        assertEquals(Step.ENABLE, Activation.next(false, false, false, false, true))
+    }
+    @Test fun alreadyEnabledFirstLaunchOnlyOpensPicker() {
+        assertEquals(Step.PICK, Activation.next(true, false, false, false, true))
+    }
+    @Test fun returnFromSettingsOpensPickerImmediately() {
+        assertEquals(Step.PICK, Activation.next(true, false, true, false, true))
+    }
+    @Test fun delayedEnableIsNotACancellation() {
+        assertEquals(Step.WAIT, Activation.next(false, false, true, false, true))
+        assertEquals(Step.PICK, Activation.next(true, false, true, false, false))
+    }
+    @Test fun cancellingEnableNeverLoopsOrFinishesAsConfigured() {
+        assertEquals(Step.HELP_ENABLE, Activation.next(false, false, true, false, false))
+    }
+    @Test fun pickerLosingFocusDoesNotMarkDone() {
+        assertEquals(Step.WAIT, Activation.next(true, false, true, true, true))
+        assertEquals(Step.HELP_PICK, Activation.next(true, false, true, true, false))
+    }
+    @Test fun configurationRequiresSelectionInEveryState() {
+        for (x in 0..15) {
+            fun step(selected: Boolean) = Activation.next(x and 1 != 0, selected,
+                x and 2 != 0, x and 4 != 0, x and 8 != 0)
+            assertTrue(step(false) != Step.DONE)
+            assertEquals(Step.DONE, step(true))
+        }
+    }
+    @Test fun delayedSelectionAfterRecreationIsAccepted() {
+        assertEquals(Step.DONE, Activation.next(true, true, false, true, false))
+    }
+    @Test fun explicitBackupCanUseDocumentsButNeverStorageRoot() {
+        assertTrue(IntegratedFolder.validId("primary:Documents/RimeQQ"))
+        assertFalse(IntegratedFolder.validId("primary:Documents"))
+        assertFalse(IntegratedFolder.validId("primary:"))
+        assertFalse(IntegratedFolder.validId("primary:Download"))
+    }
+
     @Test fun relativeNames() {
         assertEquals("lua/mod.lua", IntegratedProfile.localName("RimeQQ/lua/mod.lua"))
     }
@@ -27,7 +100,7 @@ class IntegratedProfileTest {
     }
     @Test fun redirectsSettingsOnly() {
         val old = "com.osfans.trime.qiuqiu"
-        val new = "$old.integrated"
+        val new = "$old.integrated.r2"
         assertEquals("option: $new/com.osfans.trime.ui.main.MainActivity",
             IntegratedProfile.adaptTheme("option: $old/com.osfans.trime.ui.main.MainActivity", new))
         assertEquals("label: $old", IntegratedProfile.adaptTheme("label: $old", new))

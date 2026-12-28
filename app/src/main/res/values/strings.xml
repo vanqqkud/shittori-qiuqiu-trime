@@ -65,7 +65,7 @@
     <string name="open_source_licenses">Open Source Licenses</string>
     <string name="system_default">System default</string>
     <string name="key_swipe_travel">Min travel for gesture</string>
-    <string name="trime_app_slogan">球球同文_手机平板（整合版）</string>
+    <string name="trime_app_slogan">球球同文_手机平板（整合版 R2）</string>
     <string name="custom_sound_effect_name">Custom key Sound Effect</string>
     <string name="setup__next">Next</string>
     <string name="done">Done</string>
@@ -123,7 +123,7 @@
     <string name="use_app_specific_storage">Use app-specific storage</string>
     <string name="sync_from_external_desc">Before each deploy/sync, import configs from specified dir to internal storage, then export back after sync. Requires more storage space. Recommended for experienced users.</string>
     <string name="use_app_specific_storage_desc">Use internal private storage; users need a compatible file manager to access. On uninstall, system may ask to keep data — always have backups on hand.</string>
-    <string name="external_sync_select_folder_message">External sync requires selecting a data folder. Select where trime configuration files will be stored.</string>
+    <string name="external_sync_select_folder_message">Optional backup only. In internal storage, create an empty RimeQQ folder inside Documents, then select that folder. To restore, select a RimeQQ backup from this app. Backups contain learned words in plain text. Never select the storage root or an existing keyboard profile.</string>
     <string name="external_sync_fallback_app_storage">Folder selection failed or was cancelled. Storage mode will fall back to app-specific storage.</string>
     <string name="external_sync_missing_tree_fallback">External data folder is missing or inaccessible. Switched to app-specific storage. Re-select the folder in Settings if needed.</string>
     <string name="maintenance">Maintenance</string>
@@ -151,8 +151,8 @@
     <string name="setup__step_three">Setup 3</string>
     <string name="setup__select_data_path_hint">Choose how <b>Trime</b> stores Rime data</string>
     <string name="setup__select_data_path">Select external data directory…</string>
-    <string name="setup__data_path_imported">Data folder imported successfully</string>
-    <string name="setup__data_path_import_failed">Failed to import data folder</string>
+    <string name="setup__data_path_imported">Learning data synchronized with your backup folder</string>
+    <string name="setup__data_path_import_failed">Backup failed. Use an empty Documents/RimeQQ folder or a backup made by the integrated edition.</string>
     <string name="select_another_directory_to_sync">Change another directory to import?</string>
     <string name="select_another_directory">Change</string>
     <string name="reset_data_path_cancelled_message">No data folder was selected. External sync requires a folder. Pick one again, or switch to app-specific storage.</string>
