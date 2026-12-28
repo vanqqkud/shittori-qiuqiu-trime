@@ -85,4 +85,13 @@ class IntegratedProfileTest {
     @Test fun retryDeadline() = runBlocking {
         assertFalse(FirstSync.run({}, { false }, { delay(5000) }, 10, 10))
     }
+    @Test fun opensUserDictionaryBeforeRestoringAndChecksItAfterSync() = runBlocking {
+        val log = mutableListOf<String>()
+        assertTrue(FirstSync.syncSelected({ log.add("open") }, { log.add("sync") }))
+        assertEquals(listOf("open", "sync", "open"), log)
+    }
+    @Test fun missingSchemaAfterSyncRequestsRetry() = runBlocking {
+        var ready = true
+        assertFalse(FirstSync.syncSelected({ ready }, { ready = false; true }))
+    }
 }

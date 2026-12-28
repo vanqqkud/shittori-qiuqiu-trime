@@ -43,7 +43,7 @@ jobs:
           python3 - <<'PY'
           import pathlib, xml.etree.ElementTree as ET
           reports = list(pathlib.Path('app/build/test-results/testDebugUnitTest').glob('TEST-*.xml'))
-          for name, minimum in [('PhysicalKeyboardStateTest', 10), ('QiuqiuKeyboardLayoutTest', 14), ('QuickPunctuationTest', 6), ('SchemaDeploymentTest', 5), ('IntegratedProfileTest', 12)]:
+          for name, minimum in [('PhysicalKeyboardStateTest', 10), ('QiuqiuKeyboardLayoutTest', 14), ('QuickPunctuationTest', 6), ('SchemaDeploymentTest', 5), ('IntegratedProfileTest', 15)]:
               roots = [ET.parse(x).getroot() for x in reports if name in x.name]
               assert roots, f'No {name} report'
               n = sum(int(x.attrib['tests']) for x in roots)

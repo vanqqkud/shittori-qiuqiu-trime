@@ -10,6 +10,7 @@ import com.osfans.trime.data.sync.RimeDataSync
 import com.osfans.trime.util.appContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -36,6 +37,17 @@ internal object FirstSync {
         } ?: false
     }
 
+    // librime only creates/open its user dictionary when there is a session.
+    // Open it before the first sync, including after a reinstall.
+    suspend fun syncSelected(
+        activate: suspend () -> Boolean,
+        sync: suspend () -> Boolean,
+    ): Boolean {
+        val opened = activate()
+        val completed = sync()
+        return opened && completed && activate()
+    }
+
     private suspend fun attempt(block: suspend () -> Boolean) = try {
         block()
     } catch (e: CancellationException) {
@@ -56,13 +68,25 @@ internal object IntegratedSetup {
         DataManager.stagingDir.resolve(it).length() > 0L
     }
 
+    @Volatile private var pending: Job? = null
+
+    suspend fun awaitPending() {
+        while (true) {
+            val job = pending ?: return
+            job.join()
+            if (pending === job) return
+        }
+    }
+
+    private fun destination() = RimeDataSync.treeUri()?.toString()?.takeIf {
+        RimeDataSync.usesExternalSync() && RimeDataSync.hasExternalAccess()
+    } ?: "local"
+
     fun start() {
-        TrimeApplication.getInstance().coroutineScope.launch(Dispatchers.IO) {
+        pending = TrimeApplication.getInstance().coroutineScope.launch(Dispatchers.IO) {
             gate.withLock {
-                val destination = RimeDataSync.treeUri()?.toString()?.takeIf {
-                    RimeDataSync.usesExternalSync() && RimeDataSync.hasExternalAccess()
-                } ?: "local"
-                if (state.getString("synced", null) == destination && hasIndex()) return@withLock
+                var target = destination()
+                if (state.getString("synced", null) == target && hasIndex()) return@withLock
                 val session = RimeDaemon.createSession(sessionId)
                 val prefs = AppPrefs.defaultInstance().profile
                 try {
@@ -71,9 +95,14 @@ internal object IntegratedSetup {
                         sync = {
                             withTimeoutOrNull(60_000L) {
                                 session.runOnReady {
-                                    val synced = syncUserData()
-                                    synced && hasIndex() && (selectedSchemaId() == scheme ||
-                                        (selectSchema(scheme) && selectedSchemaId() == scheme))
+                                    target = destination()
+                                    FirstSync.syncSelected(
+                                        activate = {
+                                            hasIndex() && (selectedSchemaId() == scheme ||
+                                                (selectSchema(scheme) && selectedSchemaId() == scheme))
+                                        },
+                                        sync = { syncUserData() },
+                                    )
                                 }
                             } ?: false
                         },
@@ -81,7 +110,7 @@ internal object IntegratedSetup {
                     )
                     prefs.lastBackgroundSyncTime.setValue(System.currentTimeMillis())
                     prefs.lastBackgroundSyncStatus.setValue(success)
-                    if (success) state.edit().putString("synced", destination).apply()
+                    if (success && target == destination()) state.edit().putString("synced", target).apply()
                     else Timber.w("Initial sync incomplete; a later start may retry")
                 } catch (e: CancellationException) {
                     throw e
