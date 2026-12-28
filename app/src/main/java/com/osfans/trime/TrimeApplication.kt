@@ -120,8 +120,7 @@ class TrimeApplication : Application() {
             ClipboardHelper.init(applicationContext)
             CollectionHelper.init(applicationContext)
             registerBroadcastReceiver()
-            startWorkManager()
-            com.osfans.trime.core.IntegratedSetup.start()
+            if (com.osfans.trime.core.IntegratedSetup.deployed()) startWorkManager()
         } catch (e: Exception) {
             e.fillInStackTrace()
             return

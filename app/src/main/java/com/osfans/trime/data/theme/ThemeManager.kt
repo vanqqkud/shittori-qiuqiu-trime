@@ -129,6 +129,13 @@ object ThemeManager {
         ColorManager.init(configuration)
     }
 
+    internal fun verifyAutoTheme(): Boolean {
+        val id = "Rime_QiuQiu.trime"
+        if (loadThemeByIdOrNull(id) == null) return false
+        prefs.selectedTheme.setValue(id)
+        return true
+    }
+
     fun selectTheme(configId: String) {
         val resolvedTheme = getThemeById(configId)
         val theme = resolvedTheme.theme

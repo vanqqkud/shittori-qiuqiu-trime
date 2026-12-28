@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.osfans.trime.core
 
-import com.osfans.trime.data.base.IntegratedProfile
-import com.osfans.trime.data.sync.DownloadBackup
+import com.osfans.trime.data.base.RootInstaller
 import com.osfans.trime.data.sync.IntegratedFolder
 import com.osfans.trime.ui.setup.Activation
 import com.osfans.trime.ui.setup.Activation.Step
@@ -15,39 +14,44 @@ import org.junit.Test
 import java.nio.file.Files
 
 class IntegratedProfileTest {
-    @Test fun onlyOwnInstallationSnapshot() {
-        val tmp = Files.createTempDirectory("backup").toFile()
-        try {
-            tmp.resolve("installation.yaml").writeText("installation_id: \"a-b-1\"")
-            tmp.resolve("sync/other/rime_ice.userdb.txt").apply { parentFile!!.mkdirs(); writeText("other") }
-            assertTrue(DownloadBackup.snapshot(tmp) == null)
-            val expected = tmp.resolve("sync/a-b-1/rime_ice.userdb.txt")
-            expected.parentFile!!.mkdirs()
-            expected.writeText("fixture")
-            assertEquals(expected, DownloadBackup.snapshot(tmp))
-        } finally {
-            tmp.deleteRecursively()
-        }
-    }
-    @Test fun neverPublishEmptyFileOrLiveUserDb() {
-        val tmp = Files.createTempDirectory("backup").toFile()
-        try {
-            tmp.resolve("installation.yaml").writeText("installation_id: a-b-1")
-            tmp.resolve("sync/a-b-1/rime_ice.userdb.txt").apply { parentFile!!.mkdirs(); writeText("") }
-            tmp.resolve("rime_ice.userdb").writeText("live")
-            assertTrue(DownloadBackup.snapshot(tmp) == null)
-        } finally {
-            tmp.deleteRecursively()
-        }
-    }
-    @Test fun snapshotIdMustBeAnIsolatedName() {
-        for (id in listOf("..", "a/b", "a.b", "../../db", "", "x".repeat(81))) {
-            assertTrue(DownloadBackup.installationId("installation_id: $id") == null)
-        }
-        assertEquals("clean_ID-1", DownloadBackup.installationId("installation_id: clean_ID-1"))
+    private fun names() = mutableSetOf("rime_qiuqiu.schema.yaml", "lua/rime_qiuqiu.lua",
+        "Rime_QiuQiu.trime.yaml", "default.yaml", "default.custom.yaml", "rime_ice.dict.yaml",
+        "melt_eng.schema.yaml", "radical_pinyin.schema.yaml").apply {
+        repeat(33) { add("cn_dicts/item$it.dict.yaml") }
     }
 
-    @Test fun freshInstallStartsWithSystemEnableNotAFolder() {
+    @Test fun folderBeforeInstall() { RootInstaller.checkNames(names()) }
+    @Test fun installBeforeFolder() {
+        val input = mutableSetOf<String>()
+        assertTrue(runCatching { RootInstaller.checkNames(input) }.isFailure)
+        input.addAll(names())
+        RootInstaller.checkNames(input)
+    }
+    @Test fun plusCountAccepted() {
+        RootInstaller.checkNames(names().apply { add("cn_dicts/a.dict.yaml"); add("cn_dicts/b.dict.yaml") })
+    }
+    @Test fun missingLuaEvenWithMatchingCount() {
+        val input = names().apply { remove("lua/rime_qiuqiu.lua"); add("lua/not_it.lua") }
+        assertTrue(runCatching { RootInstaller.checkNames(input) }.isFailure)
+    }
+    @Test fun backupIsNotAProfile() {
+        assertTrue(runCatching { RootInstaller.checkNames(setOf("sync/device/rime_ice.userdb.txt")) }.isFailure)
+    }
+    @Test fun nestedPathNotAccepted() {
+        assertFalse(RootInstaller.candidate("RimeQQ/rime_qiuqiu.schema.yaml"))
+    }
+    @Test fun requireCompleteCopy() {
+        assertTrue(runCatching { RootInstaller.checkNames(names().apply { add("lua/extra.lua") }) }.isFailure)
+    }
+    @Test fun idempotentAction() {
+        val app = "com.osfans.trime.qiuqiu.auto.v1"
+        val option = "option: $app/com.osfans.trime.ui.main.MainActivity"
+        assertEquals(option, RootInstaller.adaptTheme(option, app))
+    }
+    @Test fun onlyProfileDirectories() {
+        for (d in listOf("sync", "build", "a.userdb", "Android", "Download")) assertFalse(RootInstaller.allowedDirectory(d))
+    }
+    @Test fun noRootPopupAfterDeployment() {
         assertEquals(Step.ENABLE, Activation.next(false, false, false, false, true))
     }
     @Test fun alreadyEnabledFirstLaunchOnlyOpensPicker() {
@@ -78,39 +82,41 @@ class IntegratedProfileTest {
     @Test fun delayedSelectionAfterRecreationIsAccepted() {
         assertEquals(Step.DONE, Activation.next(true, true, false, true, false))
     }
-    @Test fun explicitBackupCanUseDocumentsButNeverStorageRoot() {
-        assertTrue(IntegratedFolder.validId("primary:Documents/RimeQQ"))
+    @Test fun rejectOtherLocations() {
+        assertFalse(IntegratedFolder.validId("primary:Documents/RimeQQ"))
         assertFalse(IntegratedFolder.validId("primary:Documents"))
         assertFalse(IntegratedFolder.validId("primary:"))
         assertFalse(IntegratedFolder.validId("primary:Download"))
     }
 
     @Test fun relativeNames() {
-        assertEquals("lua/mod.lua", IntegratedProfile.localName("RimeQQ/lua/mod.lua"))
+        assertTrue(RootInstaller.candidate("lua/mod.lua"))
     }
     @Test fun traversalIsRejected() {
         for (path in listOf("/data", "RimeQQ/../db", "RimeQQ//db", "RimeQQ/a\\b", "RimeQQ/./a")) {
-            assertTrue(runCatching { IntegratedProfile.localName(path) }.isFailure)
+            assertFalse(RootInstaller.candidate(path))
         }
     }
     @Test fun noPersonalStores() {
         for (path in listOf("x.userdb/db", "sync/a", "build/data", "user.yaml", "installation.yaml", "a.apk")) {
-            assertTrue(runCatching { IntegratedProfile.localName("RimeQQ/$path") }.isFailure)
+            assertFalse(RootInstaller.candidate(path))
         }
     }
     @Test fun redirectsSettingsOnly() {
         val old = "com.osfans.trime.qiuqiu"
-        val new = "$old.integrated.r2"
+        val new = "$old.auto.v1"
         assertEquals("option: $new/com.osfans.trime.ui.main.MainActivity",
-            IntegratedProfile.adaptTheme("option: $old/com.osfans.trime.ui.main.MainActivity", new))
-        assertEquals("label: $old", IntegratedProfile.adaptTheme("label: $old", new))
+            RootInstaller.adaptTheme("option: $old/com.osfans.trime.ui.main.MainActivity", new))
+        assertEquals("label: $old", RootInstaller.adaptTheme("label: $old", new))
     }
     @Test fun badDigestDoesNotOverwriteLearning() {
         val tmp = Files.createTempDirectory("bootstrap").toFile()
         try {
             val store = tmp.resolve("x.userdb")
             store.writeText("keep")
-            assertTrue(runCatching { IntegratedProfile.install(tmp, "app") { byteArrayOf(1).inputStream() } }.isFailure)
+            val files = names().associateWith { RootInstaller.Source { byteArrayOf(1).inputStream() } }
+            assertTrue(runCatching { RootInstaller.install(tmp, "app", files) }.isFailure)
+            assertFalse(RootInstaller.installed(tmp))
             assertEquals("keep", store.readText())
             assertEquals(listOf("x.userdb"), tmp.list()!!.toList())
         } finally {
@@ -119,7 +125,7 @@ class IntegratedProfileTest {
     }
     @Test fun localBackupOnly() {
         assertTrue(IntegratedFolder.validId("primary:RimeQQ"))
-        assertTrue(IntegratedFolder.validId("primary:RimeQQ_整合版"))
+        assertFalse(IntegratedFolder.validId("primary:Download/RimeQQ"))
         for (path in listOf("primary:", "primary:Rime", "primary:Android/data", "other:RimeQQ")) {
             assertFalse(IntegratedFolder.validId(path))
         }

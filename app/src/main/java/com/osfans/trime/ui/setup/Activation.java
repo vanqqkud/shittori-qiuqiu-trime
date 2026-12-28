@@ -21,7 +21,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 /**
- * Foreground-only, user-authorized IME setup. No filesystem permissions, tree picker,
+ * Foreground-only, user-authorized IME setup after successful deployment. No folder access
  * or write access to secure settings. Recheck the real state after each system UI.
  */
 public final class Activation {
@@ -175,8 +175,8 @@ public final class Activation {
         text.setTextColor(Color.rgb(18, 36, 78));
         text.setTextSize(18);
         text.setText(enable ?
-            "请在系统的输入法管理里启用「球球同文」整合版 R2，再返回这里选择输入法。" :
-            "请在系统输入法列表中选择「球球同文」整合版 R2。也可以在系统设置里将它设为默认输入法。");
+            "请在系统的输入法管理里启用「球球同文1.0.7」，再返回这里选择输入法。" :
+            "请在系统输入法列表中选择「球球同文1.0.7」。也可以在系统设置里将它设为默认输入法。");
         text.setPadding(0, 0, 0, pad);
         content.addView(text);
         Button retry = new Button(host);

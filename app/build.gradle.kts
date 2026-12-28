@@ -25,7 +25,7 @@ android {
         applicationId = "com.osfans.trime"
         minSdk = 21
         targetSdk = 36
-        versionCode = 20261232
+        versionCode = 20261233
         versionName = "1.0.7"
 
         multiDexEnabled = true
@@ -68,11 +68,11 @@ android {
             resValue("string", "trime_app_name", "@string/app_name_release")
         }
         debug {
-            applicationIdSuffix = ".qiuqiu.integrated.r2"
+            applicationIdSuffix = ".qiuqiu.auto.v1"
             isDebuggable = false
             isJniDebuggable = false
 
-            resValue("string", "trime_app_name", "球球同文v1.0.7整合版 R2")
+            resValue("string", "trime_app_name", "球球同文1.0.7")
         }
         all {
             // remove META-INF/version-control-info.textproto

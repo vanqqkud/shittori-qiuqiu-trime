@@ -28,12 +28,6 @@ object DataManager {
 
     private const val DATA_CHECKSUMS_NAME = "checksums.json"
 
-    private const val SCHEMA_LIST_CUSTOM_PATCH = """
-      patch:
-        schema_list:
-          - schema: rime_qiuqiu
-    """
-
     private val lock = ReentrantLock()
 
     private val json by lazy { Json }
@@ -108,16 +102,6 @@ object DataManager {
         }
 
         ResourceUtils.copyFile(DATA_CHECKSUMS_NAME, dataDir.resolve(DATA_CHECKSUMS_NAME).absolutePath)
-
-        IntegratedProfile.install(userDataDir, appContext.packageName) {
-            appContext.assets.open("qiuqiu.zip")
-        }
-        val custom = userDataDir.resolve(DEFAULT_CUSTOM_FILE_NAME)
-        if (!custom.exists()) {
-            if (custom.createNewFile()) {
-                custom.writeText(SCHEMA_LIST_CUSTOM_PATCH.trimIndent())
-            }
-        }
 
         Timber.d("Synced!")
     }

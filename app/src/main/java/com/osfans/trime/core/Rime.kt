@@ -9,8 +9,6 @@ import com.osfans.trime.BuildConfig
 import com.osfans.trime.data.base.DataManager
 import com.osfans.trime.data.opencc.OpenCCDictManager
 import com.osfans.trime.data.prefs.AppPrefs
-import com.osfans.trime.data.sync.DownloadBackup
-import com.osfans.trime.data.sync.ExternalSyncFallback
 import com.osfans.trime.data.sync.RimeDataSync
 import com.osfans.trime.ime.core.InlinePreeditMode
 import com.osfans.trime.util.appContext
@@ -110,19 +108,9 @@ class Rime :
     )
 
     private suspend fun deployLocked(skipImport: Boolean) {
-        if (RimeDataSync.usesExternalSync()) {
-            if (!RimeDataSync.hasExternalAccess(appContext)) {
-                ExternalSyncFallback.fallbackToAppStorage(appContext)
-            }
-        }
-        if (RimeDataSync.usesExternalSync() && !skipImport) {
-            val importResult =
-                RimeDataSync.importToLocal(appContext, keepNotificationUntilDeploySuccess = true)
-            if (importResult.isFailure) {
-                ExternalSyncFallback.fallbackToAppStorage(appContext, importResult.exceptionOrNull())
-            } else {
-                Timber.i("Import finished: ${importResult.getOrNull()}")
-            }
+        if (!skipImport && IntegratedSetup.linked()) {
+            val result = RimeDataSync.importToLocal(appContext, keepNotificationUntilDeploySuccess = true)
+            if (result.isFailure) Timber.w("Cannot refresh snapshots, keeping local state")
         }
         val deployFinished = CompletableDeferred<Boolean>()
         val deployHandler: (RimeMessage<*>) -> Unit = { message ->
@@ -162,12 +150,7 @@ class Rime :
     }
 
     override suspend fun syncUserData(): Boolean = RimeMaintenanceMutex.withLock {
-        // Keep the local user data dir a fresh copy of the external tree before
-        // syncing. The first sync also migrates the user databases (imported
-        // once, never synced afterwards, see UserDbMigration); every subsequent
-        // sync imports incrementally (SyncIndex) before the rime maintenance
-        // runs. The import progress notification is suppressed so syncing does
-        // not show a deploy notification.
+        // Only text learning snapshots are merged here. Scripts never change during typing.
         if (RimeDataSync.usesExternalSync() && RimeDataSync.hasExternalAccess(appContext)) {
             val imported = RimeDataSync.importToLocal(appContext, showProgress = false)
                 .onFailure { Timber.e(it, "Failed to import before user-data sync") }
@@ -205,12 +188,6 @@ class Rime :
                 unregisterRimeMessageHandler(syncHandler)
             }
         if (!syncOk) return@withLock false
-        if (!RimeDataSync.usesExternalSync()) {
-            withContext(Dispatchers.IO) {
-                DownloadBackup.write(appContext, DataManager.userDataDir)
-            }
-            return@withLock true
-        }
         if (!RimeDataSync.hasExternalAccess(appContext)) {
             Timber.w("Export skipped: no data path selected")
             return@withLock false
@@ -472,13 +449,8 @@ class Rime :
     }
 
     fun startup() {
-        if (!RimeDataSync.isStorageAvailable(appContext)) {
-            if (!RimeDataSync.isRuntimeReady()) return
-            // Losing access to a backup folder must not disable input.
-            AppPrefs.defaultInstance().profile.dataStorageMode.setValue(
-                com.osfans.trime.data.sync.DataStorageMode.APP_STORAGE,
-            )
-        }
+        // Settings can enable an IME before its first open. Do not create a default profile.
+        if (!RimeDataSync.isRuntimeReady() || !IntegratedSetup.canStart()) return
         if (lifecycle.currentState != RimeLifecycle.State.STOPPED) {
             Timber.w("Skip starting rime: not at stopped state!")
             return

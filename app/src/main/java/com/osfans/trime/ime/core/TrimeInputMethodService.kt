@@ -557,6 +557,16 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
         Timber.d("onCreateInputView")
         if (!themeReady) {
             initialViewRequested = true
+            if (!com.osfans.trime.core.IntegratedSetup.deployed()) {
+                return android.widget.Button(this).apply {
+                    text = "打开球球同文并授权 RimeQQ"
+                    setOnClickListener {
+                        startActivity(android.content.Intent(this@TrimeInputMethodService,
+                            com.osfans.trime.ui.main.MainActivity::class.java)
+                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }
+                }
+            }
             return null
         }
         replaceInputViews(ThemeManager.activeTheme)

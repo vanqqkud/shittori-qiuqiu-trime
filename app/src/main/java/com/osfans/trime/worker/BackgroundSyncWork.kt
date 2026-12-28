@@ -14,7 +14,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.osfans.trime.daemon.RimeDaemon
 import com.osfans.trime.data.prefs.AppPrefs
-import com.osfans.trime.data.sync.ExternalSyncFallback
+import com.osfans.trime.core.IntegratedSetup
 import com.osfans.trime.data.sync.RimeDataSync
 import timber.log.Timber
 import java.util.concurrent.TimeUnit
@@ -37,15 +37,8 @@ class BackgroundSyncWork(
         if (!enable) {
             return Result.failure()
         }
-        if (RimeDataSync.usesExternalSync(applicationContext) &&
-            !RimeDataSync.hasExternalAccess(applicationContext)
-        ) {
-            ExternalSyncFallback.fallbackToAppStorage(applicationContext)
-        }
-        if (!RimeDataSync.isStorageAvailable(applicationContext)) {
-            Timber.w("Background sync skipped: storage not available")
-            return Result.failure()
-        }
+        if (!IntegratedSetup.deployed() || !IntegratedSetup.linked() ||
+            !RimeDataSync.isStorageAvailable(applicationContext)) return Result.retry()
         val rime = RimeDaemon.createSession(javaClass.name)
         try {
             lastSyncStatus = rime.runOnReady { syncUserData() }

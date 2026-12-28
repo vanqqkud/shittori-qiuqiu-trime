@@ -5,25 +5,17 @@
 
 package com.osfans.trime.ui.main.settings
 
-import android.net.Uri
-import android.os.Build
 import android.os.Bundle
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.lifecycleScope
-import androidx.preference.ListPreference
 import androidx.preference.Preference
 import androidx.preference.SwitchPreferenceCompat
 import com.osfans.trime.R
 import com.osfans.trime.data.base.DataManager
 import com.osfans.trime.data.prefs.AppPrefs
 import com.osfans.trime.data.prefs.PreferenceDelegate
-import com.osfans.trime.data.sync.DataStorageMode
-import com.osfans.trime.data.sync.DownloadBackup
 import com.osfans.trime.data.sync.RimeDataSync
-import com.osfans.trime.data.sync.SafDisplayPath
-import com.osfans.trime.data.sync.UserDbMigration
 import com.osfans.trime.ui.common.PaddingPreferenceFragment
 import com.osfans.trime.ui.common.withLoadingDialog
 import com.osfans.trime.ui.main.MainViewModel
@@ -44,32 +36,6 @@ class ProfileSettingsFragment : PaddingPreferenceFragment() {
     private val lastSyncTime by prefs.lastBackgroundSyncTime
     private val lastSyncStatus by prefs.lastBackgroundSyncStatus
 
-    private var downloads: SwitchPreferenceCompat? = null
-
-    private fun refreshBackup() {
-        val ctx = context ?: return
-        val state = ctx.getSharedPreferences("integrated", 0)
-        downloads?.apply {
-            isEnabled = !RimeDataSync.usesExternalSync(ctx)
-            isChecked = DownloadBackup.enabled(ctx)
-            summary = when {
-                !isEnabled -> "当前使用你指定的外部备份目录，不再自动写入下载目录。"
-                !isChecked -> "仅在应用内保存。卸载前请自行备份，已有的下载文件不会被删除。"
-                else -> {
-                    val status = when (state.getString(DownloadBackup.STATUS, null)) {
-                        "saved" -> "上次备份成功。"
-                        "failed" -> "上次外部备份失败，本机输入不受影响，可点「立即同步用户数据」重试。"
-                        else -> "首次同步生成词库后开始备份。"
-                    }
-                    status + "学习词汇以明文保存在 Download/RimeQQ，卸载后仍可能保留。请勿转发该目录。"
-                }
-            }
-        }
-    }
-
-    private var pendingPickerCancelToAppStorage = false
-    private var pendingResetDataPath = false
-
     private val onBackgroundSyncEnable = PreferenceDelegate.OnChangeListener<Boolean> { _, v ->
         editSyncIntervalPreference.isEnabled = v
     }
@@ -81,161 +47,12 @@ class ProfileSettingsFragment : PaddingPreferenceFragment() {
             }
         }
 
-    private val onDataPathChange = PreferenceDelegate.OnChangeListener<String> { _, _ ->
-        updateDataPathSummary()
-    }
-
-    private val onStorageModeChange =
-        PreferenceDelegate.OnChangeListener<DataStorageMode> { _, _ ->
-            updateStorageModeUi()
-        }
-
-    private val dataPathPicker =
-        registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-            if (uri == null) {
-                when {
-                    pendingResetDataPath -> promptResetDataPathCancelled()
-                    pendingPickerCancelToAppStorage -> fallbackToAppStorage()
-                }
-                return@registerForActivityResult
-            }
-            handleTreePicked(uri, pendingPickerCancelToAppStorage)
-        }
-
     private lateinit var editSyncIntervalPreference: EditTextIntPreference
-    private lateinit var dataPathPreference: Preference
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs.periodicBackgroundSync.registerOnChangeListener(onBackgroundSyncEnable)
         prefs.periodicBackgroundSyncInterval.registerOnChangeListener(onSyncIntervalChange)
-        prefs.externalRimeTreeUri.registerOnChangeListener(onDataPathChange)
-        prefs.externalRimeDisplayName.registerOnChangeListener(onDataPathChange)
-        prefs.dataStorageMode.registerOnChangeListener(onStorageModeChange)
-    }
-
-    private fun dataPathSummary(): String {
-        val uri = prefs.externalRimeTreeUri.getValue()
-        if (uri.isEmpty()) return getString(R.string.data_path_not_selected)
-        return SafDisplayPath.fromTreeUri(Uri.parse(uri))
-            ?: prefs.externalRimeDisplayName.getValue().takeIf { it.isNotEmpty() }
-            ?: uri
-    }
-
-    private fun updateDataPathSummary() {
-        findPreference<Preference>(AppPrefs.Profile.EXTERNAL_RIME_TREE_URI)?.summary = dataPathSummary()
-    }
-
-    private fun updateStorageModeUi() {
-        refreshBackup()
-        val externalSync = RimeDataSync.usesExternalSync()
-        if (::dataPathPreference.isInitialized) {
-            dataPathPreference.isEnabled = externalSync
-        }
-        findPreference<ListPreference>(AppPrefs.Profile.DATA_STORAGE_MODE)?.value =
-            prefs.dataStorageMode.getValue().name
-    }
-
-    private fun launchDataPathPicker(cancelToAppStorage: Boolean) {
-        pendingPickerCancelToAppStorage = cancelToAppStorage
-        pendingResetDataPath = false
-        dataPathPicker.launch(null as Uri?)
-    }
-
-    private fun launchResetDataPathPicker() {
-        pendingPickerCancelToAppStorage = false
-        pendingResetDataPath = true
-        dataPathPicker.launch(null as Uri?)
-    }
-
-    private fun handleTreePicked(
-        uri: Uri,
-        onCancelToAppStorage: Boolean,
-    ) {
-        val ctx = requireContext()
-        lifecycleScope.launch {
-            withLoadingDialog(ctx) {
-                runCatching {
-                    withContext(Dispatchers.IO) {
-                        RimeDataSync.persistTreeUri(ctx, uri)
-                        check(RimeDataSync.hasExternalAccess(ctx))
-                        viewModel.rime.runOnReady {
-                            selectedSchemaId()
-                            check(syncUserData())
-                        }
-                    }
-                }.onSuccess {
-                    updateDataPathSummary()
-                    ctx.toast(R.string.setup__data_path_imported)
-                }.onFailure {
-                    if (onCancelToAppStorage) {
-                        fallbackToAppStorage()
-                        ctx.toast(R.string.setup__data_path_import_failed)
-                    } else {
-                        withContext(Dispatchers.IO) {
-                            RimeDataSync.clearExternalTree(ctx)
-                        }
-                        updateDataPathSummary()
-                        ctx.toast(R.string.setup__data_path_import_failed)
-                    }
-                }
-            }
-        }
-    }
-
-    private fun promptSelectAnotherDirectory() {
-        AlertDialog
-            .Builder(requireContext())
-            .setMessage(R.string.select_another_directory_to_sync)
-            .setPositiveButton(R.string.select_another_directory) { _, _ ->
-                RimeDataSync.clearExternalTree(requireContext())
-                updateDataPathSummary()
-                launchResetDataPathPicker()
-            }.setNegativeButton(android.R.string.cancel, null)
-            .show()
-    }
-
-    private fun promptResetDataPathCancelled() {
-        AlertDialog
-            .Builder(requireContext())
-            .setMessage(R.string.reset_data_path_cancelled_message)
-            .setPositiveButton(R.string.reset_data_path_pick_again) { _, _ ->
-                launchResetDataPathPicker()
-            }.setNegativeButton(R.string.reset_data_path_use_app_storage) { _, _ ->
-                fallbackToAppStorage()
-            }.setOnCancelListener {
-                launchResetDataPathPicker()
-            }.show()
-    }
-
-    private fun promptExternalSyncFolderSelection() {
-        val ctx = requireContext()
-        AlertDialog
-            .Builder(ctx)
-            .setMessage(R.string.external_sync_select_folder_message)
-            .setPositiveButton(R.string.setup__select_data_path) { _, _ ->
-                launchDataPathPicker(cancelToAppStorage = true)
-            }.setNegativeButton(android.R.string.cancel) { _, _ ->
-                fallbackToAppStorage()
-            }.setOnCancelListener {
-                fallbackToAppStorage()
-            }.show()
-    }
-
-    private fun fallbackToAppStorage() {
-        RimeDataSync.clearExternalTree(requireContext())
-        UserDbMigration.onStorageModeChanged(
-            DataStorageMode.EXTERNAL_SYNC,
-            DataStorageMode.APP_STORAGE,
-        )
-        prefs.dataStorageMode.setValue(DataStorageMode.APP_STORAGE)
-        updateStorageModeUi()
-        updateDataPathSummary()
-        AlertDialog
-            .Builder(requireContext())
-            .setMessage(R.string.external_sync_fallback_app_storage)
-            .setPositiveButton(android.R.string.ok, null)
-            .show()
     }
 
     override fun onCreatePreferences(
@@ -246,69 +63,18 @@ class ProfileSettingsFragment : PaddingPreferenceFragment() {
         preferenceScreen = preferenceManager.createPreferenceScreen(ctx).apply {
             addCategory(R.string.storage) {
                 isIconSpaceReserved = false
-                if (Build.VERSION.SDK_INT >= 29) {
-                    addPreference(
-                        SwitchPreferenceCompat(ctx).apply {
-                            isIconSpaceReserved = false
-                            isPersistent = false
-                            title = "自动备份学习词库到下载目录"
-                            isChecked = DownloadBackup.enabled(ctx)
-                            setOnPreferenceChangeListener { _, newValue ->
-                                ctx.getSharedPreferences("integrated", 0).edit()
-                                    .putBoolean(DownloadBackup.ENABLED, newValue as Boolean).apply()
-                                refreshBackup()
-                                true
-                            }
-                            downloads = this
-                        },
-                    )
-                }
-                val storageModes = DataStorageMode.entries
-                addPreference(
-                    ListPreference(ctx).apply {
-                        key = AppPrefs.Profile.DATA_STORAGE_MODE
-                        isIconSpaceReserved = false
-                        setTitle(R.string.data_storage_mode)
-                        entries = storageModes.map { getString(it.stringRes) }.toTypedArray()
-                        entryValues = storageModes.map { it.name }.toTypedArray()
-                        value = prefs.dataStorageMode.getValue().name
-                        summaryProvider = ListPreference.SimpleSummaryProvider.getInstance()
-                        setOnPreferenceChangeListener { _, newValue ->
-                            val oldMode = prefs.dataStorageMode.getValue()
-                            val mode =
-                                DataStorageMode.valueOf(newValue as String)
-                            UserDbMigration.onStorageModeChanged(oldMode, mode)
-                            prefs.dataStorageMode.setValue(mode)
-                            if (
-                                oldMode == DataStorageMode.APP_STORAGE &&
-                                mode == DataStorageMode.EXTERNAL_SYNC &&
-                                !RimeDataSync.hasExternalAccess()
-                            ) {
-                                promptExternalSyncFolderSelection()
-                            } else if (
-                                oldMode == DataStorageMode.EXTERNAL_SYNC &&
-                                mode == DataStorageMode.APP_STORAGE
-                            ) {
-                                RimeDataSync.clearExternalTree(ctx)
-                                updateDataPathSummary()
-                            }
-                            true
-                        }
-                    },
-                )
-                addPreference(
-                    Preference(requireContext()).apply {
-                        dataPathPreference = this
-                        key = AppPrefs.Profile.EXTERNAL_RIME_TREE_URI
-                        isIconSpaceReserved = false
-                        setTitle(R.string.user_data_dir)
-                        summary = dataPathSummary()
-                        setOnPreferenceClickListener {
-                            promptSelectAnotherDirectory()
-                            true
-                        }
-                    },
-                )
+                addPreference(Preference(ctx).apply {
+                    isIconSpaceReserved = false
+                    setTitle(R.string.data_storage_mode)
+                    setSummary(R.string.sync_from_external)
+                    isSelectable = false
+                })
+                addPreference(Preference(ctx).apply {
+                    isIconSpaceReserved = false
+                    setTitle(R.string.user_data_dir)
+                    summary = "/RimeQQ"
+                    isSelectable = false
+                })
             }
             addCategory(R.string.synchronization) {
                 isIconSpaceReserved = false
@@ -318,16 +84,13 @@ class ProfileSettingsFragment : PaddingPreferenceFragment() {
                             runCatching {
                                 viewModel.rime.runOnReady { syncUserData() }
                             }.onSuccess { success ->
-                                refreshBackup()
+                                prefs.lastBackgroundSyncTime.setValue(System.currentTimeMillis())
+                                prefs.lastBackgroundSyncStatus.setValue(success)
                                 ctx.toast(
                                     when {
                                         !success -> R.string.sync_user_data_failure
                                         RimeDataSync.usesExternalSync(ctx) ->
                                             R.string.sync_user_data_success_external
-                                        DownloadBackup.enabled(ctx) &&
-                                            ctx.getSharedPreferences("integrated", 0)
-                                                .getString(DownloadBackup.STATUS, null) == "failed" ->
-                                            R.string.sync_partial_copy_failure
                                         else -> R.string.sync_user_data_success
                                     },
                                 )
@@ -422,28 +185,11 @@ class ProfileSettingsFragment : PaddingPreferenceFragment() {
                 }
             }
         }
-        updateStorageModeUi()
     }
 
     override fun onDestroy() {
         super.onDestroy()
         prefs.periodicBackgroundSync.unregisterOnChangeListener(onBackgroundSyncEnable)
         prefs.periodicBackgroundSyncInterval.unregisterOnChangeListener(onSyncIntervalChange)
-        prefs.externalRimeTreeUri.unregisterOnChangeListener(onDataPathChange)
-        prefs.externalRimeDisplayName.unregisterOnChangeListener(onDataPathChange)
-        prefs.dataStorageMode.unregisterOnChangeListener(onStorageModeChange)
-    }
-
-    override fun onResume() {
-        super.onResume()
-        updateStorageModeUi()
-        val ctx = requireContext()
-        if (
-            RimeDataSync.usesExternalSync(ctx) &&
-            prefs.externalRimeTreeUri.getValue().isNotEmpty() &&
-            !RimeDataSync.hasExternalAccess(ctx)
-        ) {
-            ctx.toast(R.string.data_path_permission_revoked)
-        }
     }
 }

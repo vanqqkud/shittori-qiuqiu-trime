@@ -39,6 +39,7 @@ object RimeDataSync {
 
     fun hasExternalAccess(context: Context = appContext): Boolean {
         val uri = treeUri() ?: return false
+        if (!RootTree.valid(uri)) return false
         val uriString = uri.toString()
         return context.contentResolver.persistedUriPermissions.any {
             it.uri.toString() == uriString && it.isReadPermission && it.isWritePermission
@@ -96,11 +97,11 @@ object RimeDataSync {
         context: Context,
         uri: Uri,
     ) {
-        IntegratedFolder.checkDestination(context.contentResolver, uri)
+        require(RootTree.valid(uri))
         val previous = treeUri()
         context.contentResolver.takePersistableUriPermission(uri, uriPermissionFlags)
         prefs.externalRimeTreeUri.setValue(uri.toString())
-        prefs.externalRimeDisplayName.setValue(resolveDisplayName(context, uri))
+        prefs.externalRimeDisplayName.setValue("/RimeQQ")
         if (previous != null && previous != uri) {
             releaseTreeUri(context, previous)
         }
@@ -158,7 +159,7 @@ object RimeDataSync {
         }
     }
 
-    // App-private program assets are neither exported nor imported as backups.
+    // RootInstaller stages configuration before startup. Only learning snapshots are synced.
     @Suppress("UNUSED_PARAMETER")
     suspend fun exportConfigFilesToExternal(context: Context = appContext): Result<SyncStats> =
         Result.success(SyncStats())
