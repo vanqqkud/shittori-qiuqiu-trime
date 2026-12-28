@@ -12,7 +12,7 @@ import java.util.regex.Pattern;
 public final class RootInstaller {
     private RootInstaller() {}
     private static final String FULL = "539aaca82b0f6e3f61a5f6220f26ca93ae132802e729c2de404035aed91bc3a5";
-    static final String PLUS = "19be642b9be92ea31cbecbaf53f19b6804d2c9d058e7d7068e5ba51c2a052d40";
+    static final String PLUS = "4cda4a8206eb97a06db5da1c4273c00c96ac208ac4169b955899f1e8f540e6b9";
     private static final String THEME = "Rime_QiuQiu.trime.yaml";
     private static final String[] REQUIRED = {
         "rime_qiuqiu.schema.yaml", "lua/rime_qiuqiu.lua", THEME,
@@ -59,6 +59,26 @@ public final class RootInstaller {
         if (children != null) for (File item : children) clean(item);
         if (!dir.delete()) throw new IOException("staging cleanup");
     }
+    // 1.0.8 ships the v2 assets with only a schema name/version bump. Do not
+    // replace local edits with packaged defaults. Only a pristine old schema
+    // can be upgraded in place. Missing or empty required files are repaired.
+    public static boolean keepLocal(boolean upgrade, String name, File local, File bundled) throws IOException {
+        if (!local.isFile()) return false;
+        if ("custom_phrase.txt".equals(name) || "personal_phrase_t9.txt".equals(name)) return true;
+        if (!upgrade || local.length() == 0) return false;
+        if (!"rime_qiuqiu.schema.yaml".equals(name) || local.length() != bundled.length()) return true;
+        String previous = text(bundled).replace("1.0.8", "1.0.7");
+        return !text(local).equals(previous);
+    }
+    private static String text(File file) throws IOException {
+        try (InputStream input = new FileInputStream(file)) {
+            ByteArrayOutputStream content = new ByteArrayOutputStream();
+            byte[] b = new byte[8192];
+            int n;
+            while ((n = input.read(b)) != -1) content.write(b, 0, n);
+            return content.toString("UTF-8");
+        }
+    }
     public static boolean installed(File home) {
         if (!new File(home, MARKER).isFile()) return false;
         for (String name : REQUIRED) if (new File(home, name).length() == 0) return false;
@@ -68,7 +88,7 @@ public final class RootInstaller {
         for (String name : REQUIRED) if (!keys.contains(name))
             throw new InterruptedCopy("缺少 " + name + "。请确认 RimeQQ 没有套两层，并等复制完成。");
         if (keys.size() != 41 && keys.size() != 43)
-            throw new InterruptedCopy("文件数量不符。请完整解压 1.0.7 分享版或 Plus 分享版。");
+            throw new InterruptedCopy("文件数量不符。请检查内置配置。");
     }
     // Compute over sorted relative names and uncompressed file bytes, independent of ZIP timestamps.
     public static synchronized void install(File home, String appId, Map<String,Source> files) throws Exception {
@@ -115,17 +135,19 @@ public final class RootInstaller {
                 output.write(adaptTheme(text.toString("UTF-8"), appId).getBytes(StandardCharsets.UTF_8));
             }
             File marker = new File(home, MARKER);
-            if (marker.exists() && !marker.delete()) throw new IOException("marker");
+            boolean upgrade = marker.isFile();
             // Same-volume rename. Never touch a live user database, snapshots, or the source.
             for (String name : keys) {
                 File target = new File(home, name);
-                if (target.isFile() && ("custom_phrase.txt".equals(name) || "personal_phrase_t9.txt".equals(name))) continue;
+                if (keepLocal(upgrade, name, target, new File(work, name))) continue;
                 target.getParentFile().mkdirs();
                 if (!new File(work, name).renameTo(target)) throw new IOException("runtime copy");
             }
-            try (OutputStream file = new FileOutputStream(marker)) {
+            File nextMarker = new File(work, MARKER);
+            try (OutputStream file = new FileOutputStream(nextMarker)) {
                 file.write(code.toString().getBytes(StandardCharsets.US_ASCII));
             }
+            if (!nextMarker.renameTo(marker)) throw new IOException("marker");
         } finally {
             clean(work);
         }

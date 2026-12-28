@@ -25,8 +25,8 @@ android {
         applicationId = "rime.qq"
         minSdk = 21
         targetSdk = 36
-        versionCode = 20261236
-        versionName = "1.0.7"
+        versionCode = 20261240
+        versionName = "1.0.8"
 
         multiDexEnabled = true
         buildConfigField("String", "BUILDER", "\"Qiuqiu\"")
@@ -71,7 +71,7 @@ android {
             isDebuggable = false
             isJniDebuggable = false
 
-            resValue("string", "trime_app_name", "球球同文1.0.7")
+            resValue("string", "trime_app_name", "球球同文1.0.8")
         }
         all {
             // remove META-INF/version-control-info.textproto

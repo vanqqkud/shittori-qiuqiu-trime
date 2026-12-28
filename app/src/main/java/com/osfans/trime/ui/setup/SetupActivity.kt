@@ -69,7 +69,7 @@ class SetupActivity : FragmentActivity() {
 
     private fun activate() {
         activating = true
-        draw("请勾选「球球同文1.0.7」旁的方框或开关，确认启用后返回。")
+        draw("请勾选「球球同文1.0.8」旁的方框或开关，确认启用后返回。")
         if (resumed) activation.resume()
     }
 
@@ -93,7 +93,7 @@ class SetupActivity : FragmentActivity() {
                 setPadding(0, 0, 0, pad)
             })
         }
-        line("球球同文1.0.7", 24f, Color.rgb(18, 36, 78))
+        line("球球同文1.0.8", 24f, Color.rgb(18, 36, 78))
         line("Android/data/rime.qq/files/RimeQQ", 17f, Color.rgb(29, 75, 145))
         line(message, 16f, Color.rgb(45, 58, 81))
         if (button == null) body.addView(ProgressBar(this)) else {

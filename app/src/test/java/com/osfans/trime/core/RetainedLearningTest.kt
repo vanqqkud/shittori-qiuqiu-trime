@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.osfans.trime.core
 
+import com.osfans.trime.data.base.RootInstaller
 import com.osfans.trime.data.base.LearnedWords
 import com.osfans.trime.data.base.WordBackup
 import java.io.ByteArrayOutputStream
@@ -165,5 +166,23 @@ class RetainedLearningTest {
         val copy = home.resolve("copy")
         assertEquals(1, WordBackup.read(bytes.inputStream(), copy))
         assertTrue(copy.readText().contains("d=1.5123e-05"))
+    }
+
+    @Test fun preservePrivateEditsOnUpdate() = withStore { home, _ ->
+        val fresh = home.resolve("bundled").apply { writeText("version: 1.0.8") }
+        val target = home.resolve("local").apply { writeText("edited") }
+        for (name in listOf("Rime_QiuQiu.trime.yaml", "rime_qiuqiu.schema.yaml", "custom_phrase.txt", "personal_phrase_t9.txt", "default.custom.yaml")) {
+            assertTrue(RootInstaller.keepLocal(true, name, target, fresh))
+        }
+    }
+
+    @Test fun onlyStockSchemaBumpsAutomatically() = withStore { home, _ ->
+        val fresh = home.resolve("bundled").apply { writeText("version: 1.0.8") }
+        val local = home.resolve("local").apply { writeText("version: 1.0.7") }
+        assertFalse(RootInstaller.keepLocal(true, "rime_qiuqiu.schema.yaml", local, fresh))
+        local.writeText("version: 1.0.6")
+        assertTrue(RootInstaller.keepLocal(true, "rime_qiuqiu.schema.yaml", local, fresh))
+        local.writeText("")
+        assertFalse(RootInstaller.keepLocal(true, "rime_qiuqiu.schema.yaml", local, fresh))
     }
 }
