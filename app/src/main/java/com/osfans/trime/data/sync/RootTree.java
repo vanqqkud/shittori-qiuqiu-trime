@@ -49,14 +49,15 @@ public final class RootTree {
                     String id = c.getString(1);
                     if (name == null || !id.equals(parent + "/" + name) || name.contains("/")) continue;
                     if (Document.MIME_TYPE_DIR.equals(c.getString(2))) {
-                        if (dir.isEmpty() && RootInstaller.allowedDirectory(name) && seen.add(name)) dirs.add(name);
+                        if (dir.isEmpty() && (RootInstaller.allowedDirectory(name) ||
+                                name.equals("rime_ice.userdb")) && seen.add(name)) dirs.add(name);
                         continue;
                     }
                     String path = dir.isEmpty() ? name : dir + "/" + name;
-                    if (!RootInstaller.candidate(path)) continue;
+                    if (!RootInstaller.candidate(path) && !RootInstaller.databasePart(path)) continue;
                     Uri file = DocumentsContract.buildDocumentUriUsingTree(uri, id);
-                    if (files.put(path, () -> cr.openInputStream(file)) != null || files.size() > 43)
-                        throw new RootInstaller.InterruptedCopy("文件夹内混有其他版本。请使用完整的原分享文件夹。");
+                    if (files.put(path, () -> cr.openInputStream(file)) != null || files.size() > RootInstaller.MAX_FILES)
+                        throw new RootInstaller.InterruptedCopy("文件过多或文件重名，请检查 RimeQQ。");
                 }
             }
         }

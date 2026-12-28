@@ -6,6 +6,12 @@
 package com.osfans.trime.ui.main.settings
 
 import android.os.Bundle
+import android.widget.Toast
+import com.osfans.trime.core.RimeMaintenanceMutex
+import com.osfans.trime.data.base.RootInstaller
+import com.osfans.trime.data.sync.RootTree
+import com.osfans.trime.data.theme.ThemeManager
+import kotlinx.coroutines.CancellationException
 import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.lifecycleScope
@@ -75,6 +81,49 @@ class ProfileSettingsFragment : PaddingPreferenceFragment() {
                     summary = "/RimeQQ"
                     isSelectable = false
                 })
+                addPreference(
+                    title = "重新导入 RimeQQ 并部署",
+                    summary = "更换个人版、修改主题或方案后使用。保留本机学习库，合并 sync 中的词库备份。",
+                ) {
+                    AlertDialog.Builder(ctx)
+                        .setTitle("重新导入内部存储中的 RimeQQ？")
+                        .setMessage("将载入方案、主题、短语和 Lua 脚本。请只使用自己信任的文件夹。本机已有学习库不会被覆盖。")
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .setPositiveButton("导入") { _, _ ->
+                            lifecycleScope.launch {
+                                withLoadingDialog(ctx) {
+                                    val message = try {
+                                        withContext(Dispatchers.IO) {
+                                            RimeMaintenanceMutex.withLock {
+                                                check(RimeDataSync.hasExternalAccess(ctx))
+                                                val uri = checkNotNull(RimeDataSync.treeUri())
+                                                val files = RootTree.read(ctx.contentResolver, uri)
+                                                RootInstaller.install(DataManager.userDataDir, ctx.packageName, files, false)
+                                            }
+                                        }
+                                        val ok = viewModel.rime.runOnReady {
+                                            deploy(skipImport = true)
+                                            syncUserData()
+                                        }
+                                        prefs.lastBackgroundSyncTime.setValue(System.currentTimeMillis())
+                                        prefs.lastBackgroundSyncStatus.setValue(ok)
+                                        RimeMaintenanceMutex.withLock {
+                                            check(ThemeManager.verifyAutoTheme())
+                                            ThemeManager.selectTheme("Rime_QiuQiu.trime")
+                                        }
+                                        if (ok) "已重新部署并同步个人词库。" else "已部署，词库同步未完成，请点立即同步。"
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (e: RootInstaller.InterruptedCopy) {
+                                        e.message ?: "请检查 RimeQQ。"
+                                    } catch (_: Exception) {
+                                        "导入或部署未完成，请检查 RimeQQ 的内容和授权后重试。"
+                                    }
+                                    Toast.makeText(ctx, message, Toast.LENGTH_LONG).show()
+                                }
+                            }
+                        }.show()
+                }
             }
             addCategory(R.string.synchronization) {
                 isIconSpaceReserved = false

@@ -127,8 +127,10 @@ object RimeDataSync {
                 val rootId = DocumentsContract.getTreeDocumentId(treeUri)
                 val destRoot = DataManager.userDataDir
                 val index = SyncIndex.load()
+                val own = destRoot.resolve("installation.yaml").takeIf { it.isFile }
+                    ?.let { IntegratedFolder.ownSnapshot(it.readText()) }
                 val files = SafTreeWalker.listFiles(cr, treeUri, rootId, skipUserDb = true)
-                    .filter { IntegratedFolder.isSnapshot(it.relativePath) }
+                    .filter { IntegratedFolder.isSnapshot(it.relativePath) && it.relativePath != own }
                 val createdDirs = LocalDirectoryGate()
                 val copyResults =
                     BoundedCopyPool.mapParallel(files, parallelism) { entry ->
@@ -182,9 +184,12 @@ object RimeDataSync {
                 return@runCatching SyncStats()
             }
             val index = SyncIndex.load()
+            val own = IntegratedFolder.ownSnapshot(DataManager.userDataDir.resolve("installation.yaml").readText())
+                ?: error("Missing local installation id")
             val localFiles = listLocalFiles(srcRoot).filter {
-                IntegratedFolder.isSnapshot("sync/" + it.relativeTo(srcRoot).invariantSeparatorsPath)
+                "sync/" + it.relativeTo(srcRoot).invariantSeparatorsPath == own
             }
+            check(localFiles.isNotEmpty()) { "No local learning snapshot generated" }
             val listing = SafTreeWalker.listTree(cr, treeUri, rootId)
             val cache = SafPathCache(listing, rootId)
             val indexData = SyncIndex.withCurrentTree(index.entries)

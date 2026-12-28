@@ -16,8 +16,8 @@ import java.nio.file.Files
 class IntegratedProfileTest {
     private fun names() = mutableSetOf("rime_qiuqiu.schema.yaml", "lua/rime_qiuqiu.lua",
         "Rime_QiuQiu.trime.yaml", "default.yaml", "default.custom.yaml", "rime_ice.dict.yaml",
-        "melt_eng.schema.yaml", "radical_pinyin.schema.yaml").apply {
-        repeat(33) { add("cn_dicts/item$it.dict.yaml") }
+        "melt_eng.schema.yaml", "radical_pinyin.schema.yaml", "melt_eng.dict.yaml", "radical_pinyin.dict.yaml").apply {
+        repeat(31) { add("cn_dicts/item$it.dict.yaml") }
     }
 
     @Test fun folderBeforeInstall() { RootInstaller.checkNames(names()) }
@@ -40,8 +40,8 @@ class IntegratedProfileTest {
     @Test fun nestedPathNotAccepted() {
         assertFalse(RootInstaller.candidate("RimeQQ/rime_qiuqiu.schema.yaml"))
     }
-    @Test fun requireCompleteCopy() {
-        assertTrue(runCatching { RootInstaller.checkNames(names().apply { add("lua/extra.lua") }) }.isFailure)
+    @Test fun allowExtraModules() {
+        RootInstaller.checkNames(names().apply { add("lua/extra.lua") })
     }
     @Test fun idempotentAction() {
         val app = "com.osfans.trime.qiuqiu.auto.v1"
@@ -120,7 +120,7 @@ class IntegratedProfileTest {
             RootInstaller.adaptTheme("option: $old/com.osfans.trime.ui.main.MainActivity", new))
         assertEquals("label: $old", RootInstaller.adaptTheme("label: $old", new))
     }
-    @Test fun badDigestDoesNotOverwriteLearning() {
+    @Test fun invalidSchemaDoesNotOverwriteLearning() {
         val tmp = Files.createTempDirectory("bootstrap").toFile()
         try {
             val store = tmp.resolve("x.userdb")
@@ -204,5 +204,126 @@ class IntegratedProfileTest {
     }
     @Test fun manualRetryCanStillEnable() {
         assertEquals(Step.ENABLE, Activation.guarded(false,false,false,false,false,false,false))
+    }
+
+    private fun sample(): MutableMap<String, RootInstaller.Source> = names().associateWith {
+        source(when (it) {
+            "rime_qiuqiu.schema.yaml" -> "schema:\n  schema_id: rime_qiuqiu\nengine: {}"
+            "Rime_QiuQiu.trime.yaml" -> "style: {}\npreset_keyboards: {}"
+            "default.custom.yaml" -> "patch:\n  schema_list: [{schema: rime_qiuqiu}]"
+            else -> "x"
+        })
+    }.toMutableMap()
+
+    private fun source(text: String) = RootInstaller.Source { text.byteInputStream() }
+    private fun temporary(block: (java.io.File) -> Unit) {
+        val home = Files.createTempDirectory("profile").toFile()
+        try { block(home) } finally { home.deleteRecursively() }
+    }
+
+    @Test fun personalPhrasesAndPins() = temporary { home ->
+        val files = sample()
+        files["personal_phrase_t9.txt"] = source("test")
+        files["rime_qiuqiu.custom.yaml"] = source("patch: {}")
+        files["fonts/测试.otf"] = source("font")
+        RootInstaller.install(home, "app", files)
+        assertTrue(RootInstaller.installed(home))
+        for (key in files.keys) assertTrue(home.resolve(key).isFile)
+        assertEquals("test", home.resolve("personal_phrase_t9.txt").readText())
+    }
+
+    @Test fun explicitReloadReadsChangesAndPrunesOnlyManagedFiles() = temporary { home ->
+        val files = sample()
+        files["lua/extra.lua"] = source("return {}")
+        RootInstaller.install(home, "app", files)
+        home.resolve("user.yaml").writeText("keep")
+        files.remove("lua/extra.lua")
+        files["Rime_QiuQiu.trime.yaml"] = source("style: {key_text_size: 19}\npreset_keyboards: {}")
+        RootInstaller.install(home, "app", files, false)
+        assertTrue(home.resolve("Rime_QiuQiu.trime.yaml").readText().contains("19"))
+        assertFalse(home.resolve("lua/extra.lua").exists())
+        assertEquals("keep", home.resolve("user.yaml").readText())
+    }
+
+    @Test fun incompleteReferencedDictionaryFailsBeforeOverwrite() = temporary { home ->
+        val files = sample()
+        RootInstaller.install(home, "app", files)
+        files["rime_ice.dict.yaml"] = source("import_tables:\n  - cn_dicts/missing # extra\n...")
+        assertTrue(runCatching { RootInstaller.install(home, "app", files) }.isFailure)
+        assertTrue(RootInstaller.installed(home))
+        assertEquals("x", home.resolve("rime_ice.dict.yaml").readText())
+    }
+
+    @Test fun levelDbAllowList() {
+        for (name in listOf("CURRENT", "MANIFEST-000015", "123.ldb", "000017.log", "99.sst"))
+            assertTrue(RootInstaller.databasePart("rime_ice.userdb/$name"))
+        for (name in listOf("LOCK", "LOG", "abc.lua", "../CURRENT", "MANIFEST-../", "12.ldb.bak"))
+            assertFalse(RootInstaller.databasePart("rime_ice.userdb/$name"))
+        assertFalse(RootInstaller.databasePart("other.userdb/CURRENT"))
+    }
+
+    @Test fun seedNewStoreAndNeverReplaceLiveData() = temporary { home ->
+        val files = sample()
+        files["rime_ice.userdb/CURRENT"] = source("MANIFEST-000007\n")
+        files["rime_ice.userdb/MANIFEST-000007"] = source("descriptor")
+        files["rime_ice.userdb/000001.ldb"] = source("test")
+        files["rime_ice.userdb/000002.log"] = source("")
+        RootInstaller.install(home, "app", files)
+        val item = home.resolve("rime_ice.userdb/000001.ldb")
+        assertEquals("test", item.readText())
+        item.writeText("new")
+        RootInstaller.install(home, "app", files)
+        assertEquals("new", item.readText())
+    }
+
+    @Test fun damagedSeedRejected() = temporary { home ->
+        val files = sample()
+        files["rime_ice.userdb/CURRENT"] = source("MANIFEST-000009\n")
+        assertTrue(runCatching { RootInstaller.install(home, "app", files) }.isFailure)
+        assertFalse(home.resolve("rime_ice.userdb").exists())
+    }
+
+    @Test fun installedStoreIsNeverOpenedForCopy() = temporary { home ->
+        val store = home.resolve("rime_ice.userdb")
+        store.mkdir()
+        store.resolve("CURRENT").writeText("live")
+        val files = sample()
+        files["rime_ice.userdb/CURRENT"] = RootInstaller.Source { error("busy") }
+        RootInstaller.install(home, "app", files)
+        assertEquals("live", store.resolve("CURRENT").readText())
+    }
+
+    @Test fun v2MarkerStillUsableAndConfigCanBeReplaced() = temporary { home ->
+        val files = sample()
+        RootInstaller.install(home, "app", files)
+        home.resolve(RootInstaller.MARKER).writeText("0".repeat(64))
+        assertTrue(RootInstaller.installed(home))
+        files["rime_qiuqiu.custom.yaml"] = source("patch: {}")
+        RootInstaller.install(home, "app", files, false)
+        assertTrue(home.resolve("rime_qiuqiu.custom.yaml").exists())
+    }
+
+    @Test fun rejectNameCollisionsAndInvalidPaths() {
+        for (path in listOf("DEFAULT.yaml", "lua/../foo.lua", "lua/a.bak", "fonts/a.lua", "a.exe", "other.userdb/CURRENT")) {
+            assertTrue(runCatching { RootInstaller.checkNames(names().apply { add(path) }) }.isFailure)
+        }
+    }
+
+    @Test fun exportOnlyLocalSnapshot() {
+        assertEquals("sync/test-ID/rime_ice.userdb.txt", IntegratedFolder.ownSnapshot("installation_id: \"test-ID\"\n"))
+        for (s in listOf("other: value", "installation_id: ../user", "installation_id: a/b"))
+            assertTrue(IntegratedFolder.ownSnapshot(s) == null)
+    }
+
+    @Test fun rollbackOnPublicationFailure() = temporary { home ->
+        val files = sample()
+        RootInstaller.install(home, "app", files)
+        val old = home.resolve("default.yaml").readText()
+        files["default.yaml"] = source("changed")
+        home.resolve("z.dict.yaml").mkdir()
+        files["z.dict.yaml"] = source("x")
+        assertTrue(runCatching { RootInstaller.install(home, "app", files) }.isFailure)
+        assertTrue(RootInstaller.installed(home))
+        assertEquals(old, home.resolve("default.yaml").readText())
     }
 }

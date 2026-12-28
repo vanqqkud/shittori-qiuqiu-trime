@@ -50,12 +50,15 @@ public class Start extends Activity {
             if(!RootTree.valid(tree)) throw new IOException("wrong directory");
             getContentResolver().takePersistableUriPermission(tree,3);
             java.util.Map<String,com.osfans.trime.data.base.RootInstaller.Source> files=RootTree.read(getContentResolver(),tree);
-            if(files.size()!=2 || getContentResolver().getPersistedUriPermissions().size()!=1)
+            if(files.size()!=5 || getContentResolver().getPersistedUriPermissions().size()!=1)
                 throw new IOException("wrong files "+files.keySet());
             try(InputStream in=files.get("lua/rime_qiuqiu.lua").open()){
                 if(in.read()!=97)throw new IOException("wrong content");
             }
             if(!files.containsKey("rime_qiuqiu.schema.yaml"))throw new IOException("no scheme");
+            if(!files.containsKey("rime_qiuqiu.custom.yaml") || !files.containsKey("rime_ice.userdb/CURRENT")
+               || !files.containsKey("personal_phrase_t9.txt") || files.containsKey("rime_ice.userdb/LOCK"))
+                throw new IOException("Incorrect personal profile selection");
             Log.i("QQFixture", "folder pass");
             ready=true;
         } catch(Exception ex){throw new IllegalStateException(ex);}
@@ -114,7 +117,8 @@ for i in range(10):
 PY
 fixture=org.example.qiuqiufixture
 seed_folder() {
-    adb shell mkdir -p /sdcard/RimeQQ/lua /sdcard/RimeQQ/sync /sdcard/Download/RimeQQ
+    adb shell mkdir -p /sdcard/RimeQQ/rime_ice.userdb /sdcard/RimeQQ/lua /sdcard/RimeQQ/sync /sdcard/Download/RimeQQ
+    adb shell 'echo test > /sdcard/RimeQQ/rime_qiuqiu.custom.yaml; echo test > /sdcard/RimeQQ/personal_phrase_t9.txt; echo test > /sdcard/RimeQQ/rime_ice.userdb/CURRENT; touch /sdcard/RimeQQ/rime_ice.userdb/LOCK'
     adb shell 'echo a > /sdcard/RimeQQ/lua/rime_qiuqiu.lua; echo b > /sdcard/RimeQQ/rime_qiuqiu.schema.yaml; echo c > /sdcard/RimeQQ/sync/ignored'
 }
 for order in install-first folder-first; do

@@ -39,7 +39,7 @@ class SetupActivity : FragmentActivity() {
         picking = false
         val uri = result.data?.data
         when {
-            result.resultCode != RESULT_OK || uri == null -> needFolder("请先把分享包内的 RimeQQ 放到手机存储最外层。")
+            result.resultCode != RESULT_OK || uri == null -> needFolder("请将自己的 1.0.7 或可信分享版 RimeQQ 放到内部存储最外层。")
             !RootTree.valid(uri) -> needFolder("选错了位置。请进手机存储下的 RimeQQ，避开 Download 和备份目录。")
             else -> prepare(uri)
         }
@@ -49,7 +49,7 @@ class SetupActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         activation = Activation(this, savedInstanceState)
         picking = savedInstanceState?.getBoolean("picking") ?: false
-        draw("正在检查手机存储下的 RimeQQ…")
+        draw("正在检查内部存储下的 RimeQQ…仅选择可信的方案和脚本。")
     }
 
     override fun onResume() {
@@ -86,7 +86,7 @@ class SetupActivity : FragmentActivity() {
         asked = true
         retryWhenBack = false
         timer?.cancel()
-        draw("正在校验文件、部署词库并同步学习记录。\n首次部署需要一些时间，请稍候。")
+        draw("正在读取个人版或分享版配置、部署词库并同步学习记录。\n首次部署需要一些时间，请稍候。")
         val work = IntegratedSetup.begin(uri)
         job = lifecycleScope.launch {
             val slow = launch {
