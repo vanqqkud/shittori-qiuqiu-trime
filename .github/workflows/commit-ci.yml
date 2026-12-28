@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-name: Qiuqiu 1.0.8 Auto v3
+name: Qiuqiu 1.0.8 Semi-automatic startup text
 on:
   push:
-    branches: [qiuqiu-v1.0.8-auto-v3]
+    branches: [qiuqiu-v1.0.8-semi-text]
   workflow_dispatch:
 permissions:
   contents: read
@@ -118,6 +118,11 @@ jobs:
           from pathlib import Path
           from zipfile import ZipFile
           with ZipFile(next(Path('dist').glob('*.apk'))) as z:
+              import re
+              strings = {s for p in z.namelist() if re.fullmatch(r'classes[0-9]*[.]dex', p) for s in re.findall(rb'[\x80-\xff]{12,}', z.read(p))}
+              assert any('正在读取配置……'.encode() in s for s in strings), 'Missing short startup message'
+              assert not any('个人版或'.encode() in s for s in strings), 'Old startup message'
+              print('Checked semi-automatic startup text in DEX')
               layouts = [z.read(p) for p in z.namelist() if p.startswith('res/') and p.endswith('.xml')]
               def has(xml, value):
                   return any(value.encode(enc) in xml for enc in ('utf-8', 'utf-16le'))
@@ -145,7 +150,7 @@ jobs:
       - name: Upload verified APK and tests
         uses: actions/upload-artifact@v7
         with:
-          name: Qiuqiu-1.0.8-auto-v3-arm64
+          name: Qiuqiu-1.0.8-semi-text-arm64
           path: dist/
           if-no-files-found: error
           retention-days: 90
