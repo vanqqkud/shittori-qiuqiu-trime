@@ -104,9 +104,13 @@ for i in range(10):
     print([n.get('text') for n in nodes if n.get('text')][:25])
     buttons=[n for n in nodes if n.get('enabled')=='true']
     ok=next((n for n in buttons if n.get('text','').lower() in ['allow','use this folder','select'] or n.get('resource-id')=='android:id/button1'),None)
-    if ok is not None:tap(ok);continue
+    if ok is not None and (ok.get('text','').lower()=='allow' or any(n.get('text','')=='RimeQQ' for n in nodes)):
+        if ok.get('text','').lower()=='allow' or any(n.get('text','') in ['lua','rime_qiuqiu.schema.yaml','sync'] for n in nodes):
+            tap(ok);continue
     folder=next((n for n in buttons if n.get('text')=='RimeQQ'),None)
-    if folder is not None:tap(folder)
+    if folder is not None:tap(folder);continue
+    if any('RimeQQ' in n.get('text','') for n in nodes) and ok is not None:tap(ok);continue
+    subprocess.run(['adb','shell','input','swipe','150','490','150','140','400'])
 PY
 fixture=org.example.qiuqiufixture
 seed_folder() {
@@ -116,8 +120,14 @@ seed_folder() {
 for order in install-first folder-first; do
     adb logcat -c
     if [ "$order" = folder-first ]; then seed_folder; fi
-    adb install test.apk
-    adb shell ime list -a -s | grep -F "$fixture"
+    adb install --no-incremental test.apk
+    # IMMS rebuilds its list on a later package-changed callback.
+    for n in $(seq 1 25); do
+        adb shell ime list -a -s > installed.txt
+        if grep -F "$fixture" installed.txt; then break; fi
+        sleep 1
+    done
+    grep -F "$fixture" installed.txt
     if [ "$order" = install-first ]; then
         adb shell am start -W -n "$fixture/.Start"
         sleep 3
@@ -126,6 +136,7 @@ for order in install-first folder-first; do
         seed_folder
     fi
     adb shell am start -W -n "$fixture/.Start"
+    sleep 2
     python3 pick.py
     sleep 4
     adb logcat -d -s QQFixture | grep -F 'folder pass'

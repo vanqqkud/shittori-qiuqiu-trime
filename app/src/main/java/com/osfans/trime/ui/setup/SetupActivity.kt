@@ -89,8 +89,19 @@ class SetupActivity : FragmentActivity() {
         draw("正在校验文件、部署词库并同步学习记录。\n首次部署需要一些时间，请稍候。")
         val work = IntegratedSetup.begin(uri)
         job = lifecycleScope.launch {
-            when (val result = work.await()) {
-                IntegratedSetup.Result.Done -> activate()
+            val slow = launch {
+                delay(15_000L)
+                draw("正在等待词库编译和首次同步完成。\n应用会自动重试，无需手动点部署。")
+            }
+            val result = try { work.await() } finally { slow.cancel() }
+            when (result) {
+                IntegratedSetup.Result.Done -> {
+                    if (!com.osfans.trime.data.prefs.AppPrefs.defaultInstance().profile.lastBackgroundSyncStatus.getValue()) {
+                        android.widget.Toast.makeText(this@SetupActivity,
+                            "键盘已就绪，首次词库同步未完成，稍后会自动重试。", android.widget.Toast.LENGTH_LONG).show()
+                    }
+                    activate()
+                }
                 is IntegratedSetup.Result.Missing -> {
                     retryWhenBack = true
                     draw(result.help + "\n\n复制完成后回到这里，会自动检查。", "重新检查") {
