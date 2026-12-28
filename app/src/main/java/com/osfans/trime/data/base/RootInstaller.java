@@ -8,11 +8,11 @@ import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** The external folder remains the source. Only verified inputs reach the engine. */
+/** Only verified inputs reach the engine. Personal stores never come from the APK. */
 public final class RootInstaller {
     private RootInstaller() {}
     private static final String FULL = "539aaca82b0f6e3f61a5f6220f26ca93ae132802e729c2de404035aed91bc3a5";
-    private static final String PLUS = "edfeb4f1c481dc9ce11c4aeafe42620b8b8c878d7accb43ac69bad0d1ba437cf";
+    static final String PLUS = "edfeb4f1c481dc9ce11c4aeafe42620b8b8c878d7accb43ac69bad0d1ba437cf";
     private static final String THEME = "Rime_QiuQiu.trime.yaml";
     private static final String[] REQUIRED = {
         "rime_qiuqiu.schema.yaml", "lua/rime_qiuqiu.lua", THEME,
@@ -111,6 +111,7 @@ public final class RootInstaller {
             // Same-volume rename. Never touch a live user database, snapshots, or the source.
             for (String name : keys) {
                 File target = new File(home, name);
+                if (target.isFile() && ("custom_phrase.txt".equals(name) || "personal_phrase_t9.txt".equals(name))) continue;
                 target.getParentFile().mkdirs();
                 if (!new File(work, name).renameTo(target)) throw new IOException("runtime copy");
             }

@@ -559,7 +559,7 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
             initialViewRequested = true
             if (!com.osfans.trime.core.IntegratedSetup.deployed()) {
                 return android.widget.Button(this).apply {
-                    text = "打开球球同文并授权 RimeQQ"
+                    text = "正在准备词库，点此查看进度"
                     setOnClickListener {
                         startActivity(android.content.Intent(this@TrimeInputMethodService,
                             com.osfans.trime.ui.main.MainActivity::class.java)

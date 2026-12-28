@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Compile the actual folder reader and activation controller into a resource-only
+# Compile the actual learning retention and activation controller into a resource-only
 # IME fixture. No engine, production package, signing key or dictionary on this AVD.
 set -euo pipefail
 src="$PWD/app/src/main/java/com/osfans/trime"
@@ -12,7 +12,7 @@ mkdir -p res/xml classes dex
 cat >AndroidManifest.xml <<'EOF'
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.example.qiuqiufixture">
   <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="36"/>
-  <application android:label="QQ-Activation-Test">
+  <application android:allowBackup="false" android:hasFragileUserData="true" android:label="QQ-Activation-Test">
     <activity android:name=".Start" android:theme="@android:style/Theme.Translucent.NoTitleBar" android:exported="true"/>
     <service android:name=".Keyboard" android:label="QQ-Activation-Test" android:exported="true" android:permission="android.permission.BIND_INPUT_METHOD">
       <intent-filter><action android:name="android.view.InputMethod"/></intent-filter>
@@ -32,7 +32,7 @@ import android.app.Activity;
 import android.os.Bundle;
 import android.util.Log;
 import com.osfans.trime.ui.setup.Activation;
-import com.osfans.trime.data.sync.RootTree;
+import com.osfans.trime.data.base.LearnedWords;
 import android.content.Intent;
 import java.io.*;
 public class Start extends Activity {
@@ -41,22 +41,32 @@ public class Start extends Activity {
     public void onCreate(Bundle b) {
         super.onCreate(b);
         flow = new Activation(this, b);
-        if (b==null) startActivityForResult(RootTree.picker(),12);
-    }
-    public void onActivityResult(int code,int result,Intent intent) {
-        if(result!=RESULT_OK) { finish(); return; }
         try {
-            android.net.Uri tree=intent.getData();
-            if(!RootTree.valid(tree)) throw new IOException("wrong directory");
-            getContentResolver().takePersistableUriPermission(tree,3);
-            java.util.Map<String,com.osfans.trime.data.base.RootInstaller.Source> files=RootTree.read(getContentResolver(),tree);
-            if(files.size()!=2 || getContentResolver().getPersistedUriPermissions().size()!=1)
-                throw new IOException("wrong files "+files.keySet());
-            try(InputStream in=files.get("lua/rime_qiuqiu.lua").open()){
-                if(in.read()!=97)throw new IOException("wrong content");
+            File home = new File(getExternalFilesDir(null), "RimeQQ");
+            File vault = getNoBackupFilesDir();
+            File retained = new File(vault, "rime_ice.userdb.txt");
+            String mode=getIntent().getStringExtra("mode");
+            if ("kept".equals(mode)) {
+                if (!retained.isFile() || !LearnedWords.stageIfMissing(home, vault)) throw new IOException("lost");
+                Log.i("QQFixture","retained and staged");
+                finish();
+                return;
             }
-            if(!files.containsKey("rime_qiuqiu.schema.yaml"))throw new IOException("no scheme");
-            Log.i("QQFixture", "folder pass");
+            if ("clean".equals(mode)) {
+                if (retained.exists() || home.exists()) throw new IOException("unexpected profile");
+                Log.i("QQFixture","clean confirmed");
+                finish();
+                return;
+            }
+            File dump = new File(home,"sync/fixture/rime_ice.userdb.txt");
+            dump.getParentFile().mkdirs();
+            try (FileWriter w = new FileWriter(new File(home,"installation.yaml"))) { w.write("installation_id: fixture\n"); }
+            try (FileWriter w = new FileWriter(dump)) {
+                w.write("# Rime user dictionary\n#@/db_name\trime_ice\n#@/db_type\tuserdb\n#@/tick\t1\nni hao \t你好\tc=1 d=1 t=1\n");
+            }
+            if(!LearnedWords.afterSync(home,vault))throw new IOException("no local snapshot");
+            if(!getContentResolver().getPersistedUriPermissions().isEmpty())throw new IOException("unexpected tree");
+            Log.i("QQFixture","profile ready");
             ready=true;
         } catch(Exception ex){throw new IllegalStateException(ex);}
     }
@@ -69,7 +79,7 @@ public class Start extends Activity {
 EOF
 "$bt/aapt2" compile --dir res -o res.zip
 "$bt/aapt2" link -I "$sdk" --manifest AndroidManifest.xml -o base.apk res.zip
-javac -source 11 -target 11 -classpath "$sdk" -d classes Start.java Keyboard.java "$src/ui/setup/Activation.java" "$src/data/sync/RootTree.java" "$src/data/base/RootInstaller.java"
+javac -source 11 -target 11 -classpath "$sdk" -d classes Start.java Keyboard.java "$src/ui/setup/Activation.java" "$src/data/base/LearnedWords.java"
 jar cf fixture.jar -C classes .
 "$bt/d8" --min-api 29 --lib "$sdk" --output dex fixture.jar
 (cd dex && zip -q ../base.apk classes.dex)
@@ -90,64 +100,21 @@ done
 adb shell getprop sys.boot_completed | grep -q 1
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
-cat > pick.py <<'PY'
-import subprocess,re,time,xml.etree.ElementTree as ET
-def tap(node):
-    a,b,c,d=map(int,re.findall(r'\d+',node.get('bounds')))
-    subprocess.check_call(['adb','shell','input','tap',str((a+c)//2),str((b+d)//2)])
-for i in range(10):
-    if b'folder pass' in subprocess.check_output(['adb','logcat','-d','-s','QQFixture']):break
-    time.sleep(1.5)
-    subprocess.call(['adb','shell','uiautomator','dump','/data/local/tmp/saf.xml'])
-    try: nodes=list(ET.fromstring(subprocess.check_output(['adb','exec-out','cat','/data/local/tmp/saf.xml'])).iter('node'))
-    except Exception:continue
-    print([n.get('text') for n in nodes if n.get('text')][:25])
-    buttons=[n for n in nodes if n.get('enabled')=='true']
-    ok=next((n for n in buttons if n.get('text','').lower() in ['allow','use this folder','select'] or n.get('resource-id')=='android:id/button1'),None)
-    if ok is not None and (ok.get('text','').lower()=='allow' or any(n.get('text','')=='RimeQQ' for n in nodes)):
-        if ok.get('text','').lower()=='allow' or any(n.get('text','') in ['lua','rime_qiuqiu.schema.yaml','sync'] for n in nodes):
-            tap(ok);continue
-    folder=next((n for n in buttons if n.get('text')=='RimeQQ'),None)
-    if folder is not None:tap(folder);continue
-    if any('RimeQQ' in n.get('text','') for n in nodes) and ok is not None:tap(ok);continue
-    subprocess.run(['adb','shell','input','swipe','150','490','150','140','400'])
-PY
 fixture=org.example.qiuqiufixture
-seed_folder() {
-    adb shell mkdir -p /sdcard/RimeQQ/lua /sdcard/RimeQQ/sync /sdcard/Download/RimeQQ
-    adb shell 'echo a > /sdcard/RimeQQ/lua/rime_qiuqiu.lua; echo b > /sdcard/RimeQQ/rime_qiuqiu.schema.yaml; echo c > /sdcard/RimeQQ/sync/ignored'
-}
-for order in install-first folder-first; do
-    adb logcat -c
-    if [ "$order" = folder-first ]; then seed_folder; fi
-    adb install --no-incremental test.apk
-    # IMMS rebuilds its list on a later package-changed callback.
-    for n in $(seq 1 25); do
-        adb shell ime list -a -s > installed.txt
-        if grep -F "$fixture" installed.txt; then break; fi
-        sleep 1
-    done
-    grep -F "$fixture" installed.txt
-    if [ "$order" = install-first ]; then
-        adb shell am start -W -n "$fixture/.Start"
-        sleep 3
-        adb shell input keyevent KEYCODE_BACK
-        adb shell am force-stop "$fixture"
-        seed_folder
-    fi
-    adb shell am start -W -n "$fixture/.Start"
-    sleep 2
-    python3 pick.py
-    sleep 4
-    adb logcat -d -s QQFixture | grep -F 'folder pass'
-    adb shell dumpsys activity activities > first.txt
-    grep -iE 'ResumedActivity|topResumedActivity' first.txt | grep -i 'com.android.settings'
-    echo "PASS: $order, SAF grant persisted, scheme and Lua read, settings opened"
-    if [ "$order" = install-first ]; then
-        adb shell input keyevent KEYCODE_HOME
-        adb uninstall "$fixture"
-    fi
+adb logcat -c
+adb install --no-incremental test.apk
+for n in $(seq 1 25); do
+    adb shell ime list -a -s > installed.txt
+    if grep -F "$fixture" installed.txt; then break; fi
+    sleep 1
 done
+grep -F "$fixture" installed.txt
+adb shell am start -W -n "$fixture/.Start"
+sleep 4
+adb logcat -d -s QQFixture | grep -F "profile ready"
+adb shell dumpsys activity activities > first.txt
+grep -iE 'ResumedActivity|topResumedActivity' first.txt | grep -i 'com.android.settings'
+echo "PASS: app-specific profile, no folder grant, settings opened"
 # Simulate the user enabling the disposable test IME in the emulator, then return.
 adb shell ime enable org.example.qiuqiufixture/.Keyboard
 adb shell input keyevent KEYCODE_BACK
@@ -166,6 +133,17 @@ sleep 3
 adb shell settings get secure default_input_method | grep -F org.example.qiuqiufixture
 adb logcat -d -s QQFixture | grep -F 'done=true'
 echo 'PASS: OS picker, explicit tap, verified selection and close'
-adb uninstall org.example.qiuqiufixture
-adb shell cat /sdcard/RimeQQ/lua/rime_qiuqiu.lua | grep -F a
-echo 'PASS: external profile survives uninstall'
+# Exercise both package manager flags explicitly. This does not simulate an OEM dialog.
+adb shell pm uninstall -k "$fixture" | grep -F Success
+adb install --no-incremental -r test.apk
+adb shell am start -W -n "$fixture/.Start" --es mode kept
+sleep 2
+adb logcat -d -s QQFixture | grep -F 'retained and staged'
+echo 'PASS: Android 15 pm uninstall -k -> reinstallation -> recovery staged'
+adb uninstall "$fixture"
+adb install --no-incremental test.apk
+adb shell am start -W -n "$fixture/.Start" --es mode clean
+sleep 2
+adb logcat -d -s QQFixture | grep -F 'clean confirmed'
+echo 'PASS: Android 15 clean uninstall -> no previous learning'
+adb uninstall "$fixture"

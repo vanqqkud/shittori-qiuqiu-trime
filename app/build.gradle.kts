@@ -22,10 +22,10 @@ android {
     buildToolsVersion = "36.0.0"
 
     defaultConfig {
-        applicationId = "com.osfans.trime"
+        applicationId = "rime.qq"
         minSdk = 21
         targetSdk = 36
-        versionCode = 20261233
+        versionCode = 20261234
         versionName = "1.0.7"
 
         multiDexEnabled = true
@@ -68,7 +68,6 @@ android {
             resValue("string", "trime_app_name", "@string/app_name_release")
         }
         debug {
-            applicationIdSuffix = ".qiuqiu.auto.v1"
             isDebuggable = false
             isJniDebuggable = false
 

@@ -50,7 +50,14 @@ public final class Activation {
     }
 
     public static boolean configured(Context context) {
-        return context.getSharedPreferences("integrated", 0).getBoolean("configured", false);
+        if (!context.getSharedPreferences("integrated", 0).getBoolean("configured", false)) return false;
+        // A retained app preference does not imply that Android kept the IME enabled.
+        try {
+            InputMethodManager imm = (InputMethodManager) context.getSystemService(Context.INPUT_METHOD_SERVICE);
+            for (InputMethodInfo ime : imm.getEnabledInputMethodList())
+                if (context.getPackageName().equals(ime.getPackageName())) return true;
+        } catch (RuntimeException ignored) { }
+        return false;
     }
 
     public Activation(Activity activity, Bundle saved) {

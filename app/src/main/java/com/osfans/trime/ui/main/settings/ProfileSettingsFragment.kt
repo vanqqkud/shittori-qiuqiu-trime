@@ -66,13 +66,13 @@ class ProfileSettingsFragment : PaddingPreferenceFragment() {
                 addPreference(Preference(ctx).apply {
                     isIconSpaceReserved = false
                     setTitle(R.string.data_storage_mode)
-                    setSummary(R.string.sync_from_external)
+                    setSummary(R.string.use_app_specific_storage)
                     isSelectable = false
                 })
                 addPreference(Preference(ctx).apply {
                     isIconSpaceReserved = false
                     setTitle(R.string.user_data_dir)
-                    summary = "/RimeQQ"
+                    summary = DataManager.userDataDir.absolutePath
                     isSelectable = false
                 })
             }

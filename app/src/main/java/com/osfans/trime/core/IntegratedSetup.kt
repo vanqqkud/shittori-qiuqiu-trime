@@ -5,10 +5,10 @@ import com.osfans.trime.TrimeApplication
 import com.osfans.trime.daemon.RimeDaemon
 import com.osfans.trime.data.base.DataManager
 import com.osfans.trime.data.base.RootInstaller
-import com.osfans.trime.data.sync.RootTree
+import com.osfans.trime.data.base.PackagedProfile
+import com.osfans.trime.data.base.LearnedWords
 import com.osfans.trime.data.sync.DataStorageMode
 import com.osfans.trime.data.theme.ThemeManager
-import android.net.Uri
 import com.osfans.trime.data.prefs.AppPrefs
 import com.osfans.trime.data.sync.RimeDataSync
 import com.osfans.trime.util.appContext
@@ -70,7 +70,6 @@ internal object IntegratedSetup {
 
     sealed class Result {
         object Done : Result()
-        data class Missing(val help: String) : Result()
         data class Failed(val help: String) : Result()
     }
 
@@ -78,45 +77,47 @@ internal object IntegratedSetup {
         "melt_eng.table.bin", "radical_pinyin.table.bin").all {
         DataManager.stagingDir.resolve(it).length() > 0L
     }
-    fun canStart() = RootInstaller.installed(DataManager.userDataDir)
-    fun linked() = RimeDataSync.usesExternalSync() && RootTree.valid(RimeDataSync.treeUri()) &&
-        RimeDataSync.hasExternalAccess()
-    fun deployed() = state.getBoolean("deployed", false) && canStart() && hasIndex()
+    @Suppress("DEPRECATION")
+    private val revision by lazy {
+        val pkg = appContext.packageManager.getPackageInfo(appContext.packageName, 0)
+        PackagedProfile.revision(pkg.lastUpdateTime, appContext.applicationInfo.sourceDir)
+    }
+    private fun staged() = state.getString("staged", null) == revision && RootInstaller.installed(DataManager.userDataDir)
+    fun linked() = RimeDataSync.isRuntimeReady()
+    fun canStart() = staged()
+    fun deployed() = state.getString("ready", null) == revision && staged() && hasIndex()
 
     suspend fun awaitPending() {
-        if (!deployed()) live.await()
+        if (!deployed()) {
+            begin()
+            live.await()
+        }
     }
 
     @Synchronized
-    fun begin(picked: Uri? = null): Deferred<Result> {
+    fun begin(): Deferred<Result> {
         pending?.let { if (!it.isCompleted) return it }
         return TrimeApplication.getInstance().coroutineScope.async(Dispatchers.IO) {
             try {
-                if (picked != null) {
-                    require(RootTree.valid(picked))
-                    RimeDataSync.persistTreeUri(appContext, picked)
-                }
-                prefs.dataStorageMode.setValue(DataStorageMode.EXTERNAL_SYNC)
+                if (deployed()) return@async Result.Done
+                prefs.dataStorageMode.setValue(DataStorageMode.APP_STORAGE)
+                val home = DataManager.userDataDir
                 check(linked())
-                val uri = checkNotNull(RimeDataSync.treeUri())
-                if (!deployed() || picked != null) {
-                    val sources = RootTree.read(appContext.contentResolver, uri)
-                    RootInstaller.install(DataManager.userDataDir, appContext.packageName, sources)
-                    prefs.lastBackgroundSyncStatus.setValue(false)
-                    state.edit().putBoolean("deployed", false).commit()
-                    prepareEngine()
-                } else {
-                    Result.Done
+                if (!staged()) {
+                    check(state.edit().remove("ready").remove("staged").commit())
+                    appContext.assets.open("qiuqiu.zip").use {
+                        PackagedProfile.prepare(home, appContext.cacheDir, appContext.packageName, it)
+                    }
+                    LearnedWords.stageIfMissing(home, appContext.noBackupFilesDir)
+                    check(state.edit().putString("staged", revision).commit())
                 }
+                prefs.lastBackgroundSyncStatus.setValue(false)
+                prepareEngine()
             } catch (cancel: CancellationException) {
                 throw cancel
-            } catch (e: RootInstaller.InterruptedCopy) {
-                Result.Missing(e.message ?: "请等文件复制完成后再试。")
-            } catch (e: SecurityException) {
-                Result.Failed("没有取得 RimeQQ 的读写权限，请重新授权。")
             } catch (e: Exception) {
-                Timber.w(e, "Cannot prepare RimeQQ")
-                Result.Failed("读取或部署失败。请检查文件夹、可用空间和访问权限后重试。")
+                Timber.w(e, "Cannot prepare bundled profile")
+                Result.Failed("初始化未完成。请确认手机存储可用、空间充足后重试。")
             }
         }.also { pending = it }
     }
@@ -148,8 +149,11 @@ internal object IntegratedSetup {
                 select() && RimeMaintenanceMutex.withLock { ThemeManager.verifyAutoTheme() }
             } == true
             if (!usable) return Result.Failed("方案或主题尚未加载。请确认手机空间充足，再点重试。")
-            if (!linked()) return Result.Failed("文件夹授权已失效，请重新授权 RimeQQ。")
-            check(state.edit().putBoolean("deployed", true).commit())
+            if (!linked()) return Result.Failed("应用目录暂时不可用，请稍后重试。")
+            if (!synced && DataManager.userDataDir.resolve("sync/qq-kept/rime_ice.userdb.txt").exists()) {
+                return Result.Failed("个人词库还未恢复，已保留原数据，请重试。")
+            }
+            check(state.edit().putString("ready", revision).commit())
             live.complete(Unit)
             com.osfans.trime.worker.BackgroundSyncWork.start(appContext)
             return Result.Done

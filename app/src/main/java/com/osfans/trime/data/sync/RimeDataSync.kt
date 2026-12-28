@@ -48,8 +48,7 @@ object RimeDataSync {
 
     fun isRuntimeReady(): Boolean = DataManager.userDataDir.canWrite() && DataManager.sharedDataDir.canWrite()
 
-    fun usesExternalSync(context: Context = appContext): Boolean = AppPrefs.defaultInstance().profile.dataStorageMode.getValue() ==
-        DataStorageMode.EXTERNAL_SYNC
+    fun usesExternalSync(context: Context = appContext): Boolean = false
 
     fun isStorageAvailable(context: Context = appContext): Boolean = isRuntimeReady() && (!usesExternalSync(context) || hasExternalAccess(context))
 

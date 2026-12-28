@@ -120,7 +120,12 @@ class TrimeApplication : Application() {
             ClipboardHelper.init(applicationContext)
             CollectionHelper.init(applicationContext)
             registerBroadcastReceiver()
-            if (com.osfans.trime.core.IntegratedSetup.deployed()) startWorkManager()
+            if (com.osfans.trime.core.IntegratedSetup.deployed()) {
+                startWorkManager()
+            } else {
+                // Covers an IME being bound on update before the launcher activity runs.
+                com.osfans.trime.core.IntegratedSetup.begin()
+            }
         } catch (e: Exception) {
             e.fillInStackTrace()
             return

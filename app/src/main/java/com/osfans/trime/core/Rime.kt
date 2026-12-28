@@ -108,7 +108,7 @@ class Rime :
     )
 
     private suspend fun deployLocked(skipImport: Boolean) {
-        if (!skipImport && IntegratedSetup.linked()) {
+        if (!skipImport && RimeDataSync.usesExternalSync() && IntegratedSetup.linked()) {
             val result = RimeDataSync.importToLocal(appContext, keepNotificationUntilDeploySuccess = true)
             if (result.isFailure) Timber.w("Cannot refresh snapshots, keeping local state")
         }
@@ -188,11 +188,16 @@ class Rime :
                 unregisterRimeMessageHandler(syncHandler)
             }
         if (!syncOk) return@withLock false
-        if (!RimeDataSync.hasExternalAccess(appContext)) {
-            Timber.w("Export skipped: no data path selected")
-            return@withLock false
+        withContext(Dispatchers.IO) {
+            try {
+                com.osfans.trime.data.base.LearnedWords.afterSync(
+                    DataManager.userDataDir, appContext.noBackupFilesDir,
+                )
+            } catch (_: java.io.IOException) {
+                Timber.w("Local learning snapshot not updated")
+                false
+            }
         }
-        RimeDataSync.exportToExternal(appContext).isSuccess
     }
 
     override suspend fun processKey(

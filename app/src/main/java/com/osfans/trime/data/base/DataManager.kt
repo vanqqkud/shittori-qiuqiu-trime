@@ -79,6 +79,8 @@ object DataManager {
 
     fun sync() = lock.withLock {
         val oldChecksumsFile = File(dataDir, DATA_CHECKSUMS_NAME)
+        // Internal checksums can survive on a device that removed all external files.
+        if (sharedDataDir.listFiles()?.isEmpty() == true) oldChecksumsFile.delete()
         val oldChecksums =
             oldChecksumsFile
                 .runCatching { deserializeDataChecksums(bufferedReader().use { it.readText() }) }
