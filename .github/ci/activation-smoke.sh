@@ -147,3 +147,24 @@ sleep 2
 adb logcat -d -s QQFixture | grep -F 'clean confirmed'
 echo 'PASS: Android 15 clean uninstall -> no previous learning'
 adb uninstall "$fixture"
+# On some settings apps, tapping a disabled keyboard row can relaunch the app
+# in a new instance with a null saved state. Do not open another settings page.
+adb install --no-incremental test.apk
+sleep 2
+adb shell am start -W -n "$fixture/.Start"
+sleep 4
+adb shell dumpsys activity activities > original.txt
+grep -iE 'ResumedActivity|topResumedActivity' original.txt | grep -i 'com.android.settings'
+adb shell am start -W -n "$fixture/.Start"
+sleep 4
+adb shell dumpsys activity activities > repeat.txt
+grep -iE 'ResumedActivity|topResumedActivity' repeat.txt | grep -F "$fixture"
+adb shell uiautomator dump /data/local/tmp/reentry.xml
+adb pull /data/local/tmp/reentry.xml reentry.xml
+python3 - <<'PY'
+import xml.etree.ElementTree as ET
+buttons = [e.get("text") for e in ET.parse("reentry.xml").iter("node") if e.get("class") == "android.widget.Button"]
+assert len(buttons) >= 2, buttons
+PY
+echo 'PASS: fresh activity while disabled does not stack another system settings screen'
+adb uninstall "$fixture"

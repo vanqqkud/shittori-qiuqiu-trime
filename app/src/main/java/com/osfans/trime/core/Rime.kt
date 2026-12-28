@@ -7,6 +7,7 @@ package com.osfans.trime.core
 
 import com.osfans.trime.BuildConfig
 import com.osfans.trime.data.base.DataManager
+import com.osfans.trime.data.base.WordBackup
 import com.osfans.trime.data.opencc.OpenCCDictManager
 import com.osfans.trime.data.prefs.AppPrefs
 import com.osfans.trime.data.sync.RimeDataSync
@@ -149,14 +150,29 @@ class Rime :
         startRime(false)
     }
 
-    override suspend fun syncUserData(): Boolean = RimeMaintenanceMutex.withLock {
+    override suspend fun mergeLearningBackup(prepared: java.io.File): Boolean =
+        RimeMaintenanceMutex.withLock {
+            withContext(Dispatchers.IO) {
+                val staged = WordBackup.stage(DataManager.userDataDir, prepared)
+                try {
+                    syncLocked() && WordBackup.hasMergedSample(appContext.noBackupFilesDir, prepared)
+                } finally {
+                    staged.delete()
+                    staged.parentFile?.delete()
+                }
+            }
+        }
+
+    override suspend fun syncUserData(): Boolean = RimeMaintenanceMutex.withLock { syncLocked() }
+
+    private suspend fun syncLocked(): Boolean {
         // Only text learning snapshots are merged here. Scripts never change during typing.
         if (RimeDataSync.usesExternalSync() && RimeDataSync.hasExternalAccess(appContext)) {
             val imported = RimeDataSync.importToLocal(appContext, showProgress = false)
                 .onFailure { Timber.e(it, "Failed to import before user-data sync") }
                 .getOrNull()
-                ?: return@withLock false
-            if (imported.failed > 0) return@withLock false
+                ?: return false
+            if (imported.failed > 0) return false
         }
         // RimeSyncUserData schedules maintenance asynchronously and returns once the
         // worker is started. Wait for DeployMessage so callers (e.g. export) only
@@ -187,8 +203,8 @@ class Rime :
             } finally {
                 unregisterRimeMessageHandler(syncHandler)
             }
-        if (!syncOk) return@withLock false
-        withContext(Dispatchers.IO) {
+        if (!syncOk) return false
+        return withContext(Dispatchers.IO) {
             try {
                 com.osfans.trime.data.base.LearnedWords.afterSync(
                     DataManager.userDataDir, appContext.noBackupFilesDir,

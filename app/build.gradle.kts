@@ -25,7 +25,7 @@ android {
         applicationId = "rime.qq"
         minSdk = 21
         targetSdk = 36
-        versionCode = 20261235
+        versionCode = 20261236
         versionName = "1.0.7"
 
         multiDexEnabled = true

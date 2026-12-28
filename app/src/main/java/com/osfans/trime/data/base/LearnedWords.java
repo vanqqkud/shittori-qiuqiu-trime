@@ -7,7 +7,7 @@ import java.util.regex.*;
 /**
  * The live LevelDB remains authoritative. A successful native sync lets us mirror just its
  * portable text dump inside the application's own no-backup directory. Both locations follow
- * the platform keep-data decision. No public backup, picker or import/export UI.
+ * the platform keep-data decision. Portable copies are made only after an explicit user request.
  */
 public final class LearnedWords {
     private LearnedWords() {}

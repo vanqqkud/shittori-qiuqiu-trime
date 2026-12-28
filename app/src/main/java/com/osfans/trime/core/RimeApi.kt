@@ -32,6 +32,8 @@ interface RimeApi {
 
     suspend fun syncUserData(): Boolean
 
+    suspend fun mergeLearningBackup(prepared: java.io.File): Boolean
+
     suspend fun processKey(
         value: Int,
         modifiers: UInt = 0u,
