@@ -27,7 +27,17 @@ jobs:
       - name: Check target and storage boundary
         run: |
           src=app/src/main/java/com/osfans/trime
-          if grep -q 'settingsActivity' app/src/main/res/xml/method.xml; then exit 1; fi
+          python3 - <<'PYIME'
+          from xml.etree import ElementTree as ET
+          from pathlib import Path
+          paths = list(Path('app/src/main/res').glob('xml*/method.xml'))
+          assert len(paths) >= 2 and any(p.parent.name == 'xml-v30' for p in paths)
+          for p in paths:
+              doc = ET.parse(p).getroot()
+              assert doc.tag == 'input-method' and doc.find('subtype') is not None
+              assert not any(x.endswith('settingsActivity') for x in doc.attrib), p
+          print('No recursive settings target:', paths)
+          PYIME
           grep -F 'primary:RimeQQ' "$src/data/sync/RootTree.java"
           grep -F 'DATA_STORAGE_MODE, DataStorageMode.EXTERNAL_SYNC' "$src/data/prefs/AppPrefs.kt"
           if grep -R -E 'DownloadBackup|qiuqiu.zip' "$src"; then exit 1; fi
@@ -103,6 +113,18 @@ jobs:
           grep -F -A 5 "mipmap/ic_app_icon" resource-dump.txt | tee -a dist/Icon-resources.txt
           grep -Fq "drawable/qiuqiu_app_icon_adaptive" dist/Icon-resources.txt
           grep -Fq "drawable/qiuqiu_app_icon_monochrome" dist/Icon-resources.txt
+          python3 - <<'PYAPK'
+          from pathlib import Path
+          from zipfile import ZipFile
+          with ZipFile(next(Path('dist').glob('*.apk'))) as z:
+              layouts = [z.read(p) for p in z.namelist() if p.startswith('res/') and p.endswith('.xml')]
+              def has(xml, value):
+                  return any(value.encode(enc) in xml for enc in ('utf-8', 'utf-16le'))
+              ime = [x for x in layouts if has(x, 'imeSubtypeMode')]
+              assert len(ime) >= 2 and any(has(x, 'supportsInlineSuggestions') for x in ime)
+              assert not any(has(x, 'settingsActivity') for x in ime)
+              print('Checked legacy and API 30+ compiled input method metadata')
+          PYAPK
           (cd dist; sha256sum *.apk > SHA256SUMS.txt)
           cp app/build/test-results/testDebugUnitTest/TEST-*PhysicalKeyboardStateTest*.xml dist/
           cp app/build/test-results/testDebugUnitTest/TEST-*QiuqiuKeyboardLayoutTest*.xml dist/
