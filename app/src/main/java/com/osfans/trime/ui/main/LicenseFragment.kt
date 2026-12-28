@@ -28,6 +28,23 @@ class LicenseFragment : PaddingPreferenceFragment() {
         lifecycleScope.launch {
             val context = preferenceManager.context
             preferenceScreen = preferenceManager.createPreferenceScreen(requireContext()).apply {
+                addPreference(
+                    Preference(context).apply {
+                        isIconSpaceReserved = false
+                        title = "球球同文 · GPL-3.0-or-later"
+                        summary = "基于 Trime 修改，© 2015–2026 Rime community。2026-12-28 修改了键盘、部署流程和界面。可按许可条款修改和再分发，不提供担保。"
+                        setOnPreferenceClickListener {
+                            val terms = resources.openRawResource(R.raw.qiuqiu_gpl_v3)
+                                .bufferedReader().use { it.readText() }
+                            AlertDialog.Builder(context)
+                                .setTitle("GNU GPL v3")
+                                .setMessage(terms)
+                                .setPositiveButton(android.R.string.ok, null)
+                                .show()
+                            true
+                        }
+                    },
+                )
                 val jsonString = resources.openRawResource(R.raw.aboutlibraries)
                     .bufferedReader()
                     .use { it.readText() }

@@ -113,13 +113,17 @@ class ProfileSettingsFragment : PaddingPreferenceFragment() {
     private fun launchDataPathPicker(cancelToAppStorage: Boolean) {
         pendingPickerCancelToAppStorage = cancelToAppStorage
         pendingResetDataPath = false
-        dataPathPicker.launch(null as Uri?)
+        dataPathPicker.launch(
+            android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:RimeQQ"),
+        )
     }
 
     private fun launchResetDataPathPicker() {
         pendingPickerCancelToAppStorage = false
         pendingResetDataPath = true
-        dataPathPicker.launch(null as Uri?)
+        dataPathPicker.launch(
+            android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:RimeQQ"),
+        )
     }
 
     private fun handleTreePicked(
@@ -133,7 +137,7 @@ class ProfileSettingsFragment : PaddingPreferenceFragment() {
                     withContext(Dispatchers.IO) {
                         RimeDataSync.persistTreeUri(ctx, uri)
                         RimeDataSync.importToLocal(ctx).getOrThrow()
-                        viewModel.rime.runOnReady { deploy(skipImport = true) }
+                        // Manual edition: the user deploys from the main toolbar.
                     }
                 }.onSuccess {
                     updateDataPathSummary()

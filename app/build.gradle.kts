@@ -25,14 +25,14 @@ android {
         applicationId = "com.osfans.trime"
         minSdk = 21
         targetSdk = 36
-        versionCode = 20261231
-        versionName = "1.0.7"
+        versionCode = 20261238
+        versionName = "1.0.8"
 
         multiDexEnabled = true
-        buildConfigField("String", "BUILDER", "\"${project.builder}\"")
+        buildConfigField("String", "BUILDER", "\"Qiuqiu\"")
         buildConfigField("long", "BUILD_TIMESTAMP", project.buildTimestamp)
         buildConfigField("String", "BUILD_COMMIT_HASH", "\"${project.buildCommitHash}\"")
-        buildConfigField("String", "BUILD_GIT_REPO", "\"${project.buildGitRepo}\"")
+        buildConfigField("String", "BUILD_GIT_REPO", "\"\"")
         buildConfigField("String", "BUILD_VERSION_NAME", "\"${project.buildVersionName}\"")
     }
 
@@ -68,9 +68,11 @@ android {
             resValue("string", "trime_app_name", "@string/app_name_release")
         }
         debug {
-            applicationIdSuffix = ".qiuqiu"
+            applicationIdSuffix = ".qiuqiu.manual"
+            isDebuggable = false
+            isJniDebuggable = false
 
-            resValue("string", "trime_app_name", "球球同文v1.0.7")
+            resValue("string", "trime_app_name", "球球同文1.0.8")
         }
         all {
             // remove META-INF/version-control-info.textproto

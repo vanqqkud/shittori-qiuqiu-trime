@@ -77,7 +77,20 @@ object ThemeManager {
             return null
         }
         return try {
-            val node = Yaml.parseToYamlNode(file.readText())
+            // Apply branding only in memory. Never rewrite the user's external theme.
+            val appId = com.osfans.trime.util.appContext.packageName
+            val local = file.readText()
+                .replace("option: com.osfans.trime.qiuqiu/", "option: $appId/")
+                .replace("option: \"com.osfans.trime.qiuqiu/", "option: \"$appId/")
+                .replace("option: com.osfans.trime.qiuqiu.auto.v1/", "option: $appId/")
+                .replace("同文組件", "球球设置")
+                .replace("同文主頁", "球球主页")
+                .replace("同文網址", "输入法名称")
+                .replace("label: 同文", "label: 球球")
+                .replace("label: \"同文\"", "label: \"球球\"")
+                .replace("commit: https://github.com/osfans/trime", "commit: 球球同文")
+                .replace("https://github.com/osfans/trime", "$appId/com.osfans.trime.ui.main.MainActivity")
+            val node = Yaml.parseToYamlNode(local)
             val mapping = node.mapping
             if (mapping == null) {
                 Timber.w("Failed to load theme '$id': YAML root is not a mapping")
