@@ -39,7 +39,7 @@ class SetupActivity : FragmentActivity() {
         picking = false
         val uri = result.data?.data
         when {
-            result.resultCode != RESULT_OK || uri == null -> needFolder("请将自己的 1.0.7 或可信分享版 RimeQQ 放到内部存储最外层。")
+            result.resultCode != RESULT_OK || uri == null -> needFolder("请将自己的个人版或可信分享版 RimeQQ 放到内部存储最外层。")
             !RootTree.valid(uri) -> needFolder("选错了位置。请进手机存储下的 RimeQQ，避开 Download 和备份目录。")
             else -> prepare(uri)
         }
@@ -122,7 +122,7 @@ class SetupActivity : FragmentActivity() {
 
     private fun activate() {
         activating = true
-        draw("请勾选「球球同文1.0.7」旁的方框或开关，确认启用后返回。")
+        draw("请勾选「球球同文1.0.8」旁的方框或开关，确认启用后返回。")
         if (resumed) activation.resume()
     }
 
@@ -146,7 +146,7 @@ class SetupActivity : FragmentActivity() {
                 setPadding(0, 0, 0, pad)
             })
         }
-        line("球球同文1.0.7", 24f, Color.rgb(18, 36, 78))
+        line("球球同文1.0.8", 24f, Color.rgb(18, 36, 78))
         line("内部存储 / RimeQQ", 17f, Color.rgb(29, 75, 145))
         line(message, 16f, Color.rgb(45, 58, 81))
         if (button == null) body.addView(ProgressBar(this)) else {

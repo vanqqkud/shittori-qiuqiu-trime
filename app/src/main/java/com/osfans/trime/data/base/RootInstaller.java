@@ -107,7 +107,7 @@ public final class RootInstaller {
         String schema = small(new File(work, "rime_qiuqiu.schema.yaml"), 4L << 20);
         if (!Pattern.compile("(?m)^\\s*schema_id:\\s*['\"]?rime_qiuqiu['\"]?\\s*(?:#.*)?$").matcher(schema).find()
             || !schema.contains("engine:") || !small(new File(work, "default.custom.yaml"), 1L << 20).contains("rime_qiuqiu"))
-            throw new InterruptedCopy("未找到已启用的 rime_qiuqiu 方案，请使用球球同文 1.0.7 的 RimeQQ。");
+            throw new InterruptedCopy("未找到已启用的 rime_qiuqiu 方案，请使用球球同文 1.0.7 或兼容的 RimeQQ。");
         String theme = small(new File(work, THEME), 4L << 20);
         if (!theme.contains("preset_keyboards:") || !theme.contains("style:"))
             throw new InterruptedCopy("主题文件缺少键盘或样式，请检查 " + THEME + "。");

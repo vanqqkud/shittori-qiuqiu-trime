@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-name: Qiuqiu 1.0.7 Auto v3
+name: Qiuqiu 1.0.8 Auto v3
 on:
   push:
-    branches: [qiuqiu-v1.0.7-auto-v3]
+    branches: [qiuqiu-v1.0.8-auto-v3]
   workflow_dispatch:
 permissions:
   contents: read
@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: true
 env:
   CI_NAME: Qiuqiu test CI
-  BUILD_VERSION_NAME: v1.0.7
+  BUILD_VERSION_NAME: v1.0.8
   BUILD_ABI: arm64-v8a
 jobs:
   build:
@@ -103,12 +103,12 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs dist/*.apk | tee dist/APK-signature.txt
           "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging dist/*.apk | tee dist/APK-metadata.txt
           grep -q "name='com.osfans.trime.qiuqiu.auto.v1'" dist/APK-metadata.txt
-          grep -q "versionName='1.0.7'" dist/APK-metadata.txt
-          grep -q "versionCode='20261237'" dist/APK-metadata.txt
-          grep -q "球球同文1.0.7" dist/APK-metadata.txt
+          grep -q "versionName='1.0.8'" dist/APK-metadata.txt
+          grep -q "versionCode='20261239'" dist/APK-metadata.txt
+          grep -q "球球同文1.0.8" dist/APK-metadata.txt
           "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump resources dist/*.apk > resource-dump.txt
           grep -F -A 8 "string/trime_app_slogan" resource-dump.txt | tee dist/IME-label.txt
-          grep -Fq "球球同文_手机平板（自动布署版v3）" dist/IME-label.txt
+          grep -Fq "球球同文_手机平板（半自动版v3）" dist/IME-label.txt
           grep -F -A 4 "drawable/qiuqiu_app_icon_adaptive" resource-dump.txt | tee dist/Icon-resources.txt
           grep -F -A 4 "drawable/qiuqiu_app_icon_monochrome" resource-dump.txt | tee -a dist/Icon-resources.txt
           grep -F -A 5 "mipmap/ic_app_icon" resource-dump.txt | tee -a dist/Icon-resources.txt
@@ -145,7 +145,7 @@ jobs:
       - name: Upload verified APK and tests
         uses: actions/upload-artifact@v7
         with:
-          name: Qiuqiu-1.0.7-auto-v3-arm64
+          name: Qiuqiu-1.0.8-auto-v3-arm64
           path: dist/
           if-no-files-found: error
           retention-days: 90

@@ -197,8 +197,8 @@ public final class Activation {
         text.setTextColor(Color.rgb(18, 36, 78));
         text.setTextSize(18);
         text.setText(enable ?
-            "请勾选「球球同文1.0.7」旁边的方框或开关，确认启用后返回。" :
-            "请在系统输入法列表中选择「球球同文1.0.7」。也可以在系统设置里将它设为默认输入法。");
+            "请勾选「球球同文1.0.8」旁边的方框或开关，确认启用后返回。" :
+            "请在系统输入法列表中选择「球球同文1.0.8」。也可以在系统设置里将它设为默认输入法。");
         text.setPadding(0, 0, 0, pad);
         content.addView(text);
         Button retry = new Button(host);
