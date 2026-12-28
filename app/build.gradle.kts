@@ -25,7 +25,7 @@ android {
         applicationId = "com.osfans.trime"
         minSdk = 21
         targetSdk = 36
-        versionCode = 20261234
+        versionCode = 20261235
         versionName = "1.0.7"
 
         multiDexEnabled = true

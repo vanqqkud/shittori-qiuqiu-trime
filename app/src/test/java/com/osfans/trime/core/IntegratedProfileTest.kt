@@ -184,4 +184,25 @@ class IntegratedProfileTest {
         var ready = true
         assertFalse(FirstSync.syncSelected({ ready }, { ready = false; true }))
     }
+
+    @Test fun newActivityDoesNotStackSettings() {
+        assertEquals(Step.WAIT, Activation.guarded(false,false,false,false,true,false,true))
+        assertEquals(Step.HELP_ENABLE, Activation.guarded(false,false,false,false,true,false,false))
+    }
+    @Test fun enableAfterNewActivityStillShowsOnePicker() {
+        assertEquals(Step.PICK, Activation.guarded(true,false,false,false,true,false,false))
+        assertEquals(Step.HELP_PICK, Activation.guarded(true,false,false,false,true,true,false))
+    }
+    @Test fun pickerCancellationSurvivesNewTaskAndLostFocus() {
+        repeat(40) {
+            assertEquals(Step.WAIT, Activation.guarded(true,false,false,false,false,true,true))
+            assertEquals(Step.HELP_PICK, Activation.guarded(true,false,false,false,false,true,false))
+        }
+    }
+    @Test fun lateSystemSelectionClosesRecreatedSetup() {
+        assertEquals(Step.DONE, Activation.guarded(false,true,false,false,true,true,true))
+    }
+    @Test fun manualRetryCanStillEnable() {
+        assertEquals(Step.ENABLE, Activation.guarded(false,false,false,false,false,false,false))
+    }
 }

@@ -5,6 +5,7 @@ import android.app.Activity;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
@@ -29,6 +30,7 @@ public final class Activation {
     private static final String PICK = "ime.pickRequested";
     private static final long GRACE_MS = 1800;
     private final Activity host;
+    private final SharedPreferences state;
     private final InputMethodManager manager;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable tick = this::check;
@@ -50,11 +52,28 @@ public final class Activation {
     }
 
     public static boolean configured(Context context) {
-        return context.getSharedPreferences("integrated", 0).getBoolean("configured", false);
+        if (!context.getSharedPreferences("integrated", 0).getBoolean("configured", false)) return false;
+        // A retained app preference does not imply that Android kept the IME enabled.
+        try {
+            InputMethodManager imm = (InputMethodManager) context.getSystemService(Context.INPUT_METHOD_SERVICE);
+            for (InputMethodInfo ime : imm.getEnabledInputMethodList())
+                if (context.getPackageName().equals(ime.getPackageName())) return true;
+        } catch (RuntimeException ignored) { }
+        return false;
+    }
+
+    // An OEM settings app can start a fresh activity (even in a new task) with no
+    // saved Bundle. Claim each automatic system UI once for the whole setup attempt.
+    // A cancelled prompt may only be reopened by the user's retry button.
+    public static Step guarded(boolean enabled, boolean selected, boolean askedEnable,
+                               boolean askedPick, boolean priorEnable, boolean priorPick,
+                               boolean settling) {
+        return next(enabled, selected, askedEnable || priorEnable, askedPick || priorPick, settling);
     }
 
     public Activation(Activity activity, Bundle saved) {
         host = activity;
+        state = host.getSharedPreferences("integrated", Context.MODE_PRIVATE);
         manager = (InputMethodManager) host.getSystemService(Context.INPUT_METHOD_SERVICE);
         if (saved != null) {
             enabledRequested = saved.getBoolean(ENABLE);
@@ -117,15 +136,17 @@ public final class Activation {
             if (pickRequested && SystemClock.uptimeMillis() < waitUntil) later();
             return;
         }
-        Step step = next(enabled(), isSelected, enabledRequested, pickRequested,
+        Step step = guarded(enabled(), isSelected, enabledRequested, pickRequested,
+            state.getBoolean(ENABLE, false), state.getBoolean(PICK, false),
             SystemClock.uptimeMillis() < waitUntil);
         switch (step) {
             case DONE:
-                host.getSharedPreferences("integrated", 0).edit().putBoolean("configured", true).apply();
+                state.edit().putBoolean("configured", true).remove(ENABLE).remove(PICK).apply();
                 host.finish();
                 return;
             case ENABLE:
                 enabledRequested = true;
+                state.edit().putBoolean(ENABLE, true).apply();
                 try {
                     host.startActivity(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS));
                     // No automatic relaunch on cancel. Some OEMs silently ignore this intent.
@@ -137,6 +158,7 @@ public final class Activation {
                 return;
             case PICK:
                 pickRequested = true;
+                state.edit().putBoolean(PICK, true).apply();
                 waitUntil = SystemClock.uptimeMillis() + GRACE_MS;
                 try {
                     manager.showInputMethodPicker();
@@ -175,13 +197,14 @@ public final class Activation {
         text.setTextColor(Color.rgb(18, 36, 78));
         text.setTextSize(18);
         text.setText(enable ?
-            "请在系统的输入法管理里启用「球球同文1.0.7」，再返回这里选择输入法。" :
+            "请勾选「球球同文1.0.7」旁边的方框或开关，确认启用后返回。" :
             "请在系统输入法列表中选择「球球同文1.0.7」。也可以在系统设置里将它设为默认输入法。");
         text.setPadding(0, 0, 0, pad);
         content.addView(text);
         Button retry = new Button(host);
         retry.setText(enable ? "打开输入法管理" : "选择输入法");
         retry.setOnClickListener(v -> {
+            state.edit().remove(ENABLE).remove(PICK).apply();
             enabledRequested = false;
             pickRequested = false;
             wake();

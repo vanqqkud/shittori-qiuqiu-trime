@@ -122,7 +122,7 @@ class SetupActivity : FragmentActivity() {
 
     private fun activate() {
         activating = true
-        draw("方案和主题已就绪。请在系统里启用并选择「球球同文1.0.7」。")
+        draw("请勾选「球球同文1.0.7」旁的方框或开关，确认启用后返回。")
         if (resumed) activation.resume()
     }
 
