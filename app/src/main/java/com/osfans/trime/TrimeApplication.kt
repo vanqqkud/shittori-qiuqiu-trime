@@ -121,6 +121,7 @@ class TrimeApplication : Application() {
             CollectionHelper.init(applicationContext)
             registerBroadcastReceiver()
             startWorkManager()
+            com.osfans.trime.core.IntegratedSetup.start()
         } catch (e: Exception) {
             e.fillInStackTrace()
             return

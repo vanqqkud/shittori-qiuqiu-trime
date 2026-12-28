@@ -97,7 +97,8 @@ class BackgroundSyncWork(
                     TimeUnit.MINUTES,
                     5,
                     TimeUnit.MINUTES,
-                ).setConstraints(constraints)
+                ).setInitialDelay(interval.toLong(), TimeUnit.MINUTES)
+                    .setConstraints(constraints)
                     .build()
             instance.enqueueUniquePeriodicWork(
                 PERIODIC_BACKGROUND_SYNC_KEY,

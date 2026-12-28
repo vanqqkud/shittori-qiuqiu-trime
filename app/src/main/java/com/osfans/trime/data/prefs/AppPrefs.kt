@@ -97,7 +97,7 @@ class AppPrefs(
             const val PREFERRED_VOICE_INPUT = "preferred_voice_input"
         }
 
-        val inlinePreeditMode = enum(R.string.inline_preedit_mode, INLINE_PREEDIT_MODE, InlinePreeditMode.DISABLE)
+        val inlinePreeditMode = enum(R.string.inline_preedit_mode, INLINE_PREEDIT_MODE, InlinePreeditMode.COMPOSING_TEXT)
         val asciiSwitchTips = switch(R.string.ascii_switch_tips, ASCII_SWITCH_TIPS, true)
         val inlineSuggestions = switch(R.string.inline_suggestions, INLINE_SUGGESTIONS, true)
 
@@ -334,9 +334,9 @@ class AppPrefs(
         val hookCtrlCV = switch(R.string.hook_ctrl_cv, HOOK_CTRL_CV, false)
         val hookCtrlLR = switch(R.string.hook_ctrl_lr, HOOK_CTRL_LR, false)
         val hookCtrlZY = switch(R.string.hook_ctrl_zy, HOOK_CTRL_ZY, false)
-        val hookShiftSpace = switch(R.string.hook_shift_space, HOOK_SHIFT_SPACE, false)
-        val hookShiftNum = switch(R.string.hook_shift_num, HOOK_SHIFT_NUM, false)
-        val hookShiftSymbol = switch(R.string.hook_shift_symbol, HOOK_SHIFT_SYMBOL, false)
+        val hookShiftSpace = switch(R.string.hook_shift_space, HOOK_SHIFT_SPACE, true)
+        val hookShiftNum = switch(R.string.hook_shift_num, HOOK_SHIFT_NUM, true)
+        val hookShiftSymbol = switch(R.string.hook_shift_symbol, HOOK_SHIFT_SYMBOL, true)
         val hookShiftArrow = switch(R.string.hook_shift_arrow, HOOK_SHIFT_ARROW, true)
     }
 
@@ -349,9 +349,9 @@ class AppPrefs(
             const val POSITION = "candidates_window_position"
         }
 
-        val mode = enum(R.string.show_candidates_window, MODE, PopupCandidatesMode.DISABLED)
-        val layout = enum(R.string.candidates_layout, LAYOUT, PopupCandidatesLayout.AUTOMATIC)
-        val position = enum(R.string.candidates_window_position, POSITION, PopupPosition.BOTTOM_LEFT)
+        val mode = enum(R.string.show_candidates_window, MODE, PopupCandidatesMode.INPUT_DEVICE)
+        val layout = enum(R.string.candidates_layout, LAYOUT, PopupCandidatesLayout.HORIZONTAL)
+        val position = enum(R.string.candidates_window_position, POSITION, PopupPosition.FOLLOW)
     }
 
     /**
@@ -372,11 +372,11 @@ class AppPrefs(
             const val USER_DB_MIGRATED = "profile_user_db_migrated"
         }
 
-        val dataStorageMode = enum(R.string.data_storage_mode, DATA_STORAGE_MODE, DataStorageMode.EXTERNAL_SYNC)
+        val dataStorageMode = enum(R.string.data_storage_mode, DATA_STORAGE_MODE, DataStorageMode.APP_STORAGE)
         val externalRimeTreeUri = string(EXTERNAL_RIME_TREE_URI, "")
         val externalRimeDisplayName = string(EXTERNAL_RIME_DISPLAY_NAME, "")
         val userDbMigrated = bool(USER_DB_MIGRATED, false)
-        val periodicBackgroundSync = bool(PERIODIC_BACKGROUND_SYNC, false)
+        val periodicBackgroundSync = bool(PERIODIC_BACKGROUND_SYNC, true)
         val periodicBackgroundSyncInterval = int(PERIODIC_BACKGROUND_SYNC_INTERVAL, 30)
         val lastBackgroundSyncStatus = bool(LAST_BACKGROUND_SYNC_STATUS, false)
         val lastBackgroundSyncTime = long(LAST_BACKGROUND_SYNC_TIME, 0L)

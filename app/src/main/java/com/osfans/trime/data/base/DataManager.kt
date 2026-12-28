@@ -31,8 +31,7 @@ object DataManager {
     private const val SCHEMA_LIST_CUSTOM_PATCH = """
       patch:
         schema_list:
-          - schema: luna_pinyin
-          - schema: luna_pinyin_simp
+          - schema: rime_qiuqiu
     """
 
     private val lock = ReentrantLock()
@@ -59,7 +58,7 @@ object DataManager {
     val sharedDataDir = File(appContext.getExternalFilesDir(null), "shared").also { it.mkdirs() }
 
     private val runtimeUserDataDir =
-        File(appContext.getExternalFilesDir(null), "rime").also { it.mkdirs() }
+        File(appContext.getExternalFilesDir(null), "RimeQQ").also { it.mkdirs() }
 
     /** App-scoped path used by Rime at runtime. */
     val userDataDir get() = runtimeUserDataDir
@@ -110,6 +109,9 @@ object DataManager {
 
         ResourceUtils.copyFile(DATA_CHECKSUMS_NAME, dataDir.resolve(DATA_CHECKSUMS_NAME).absolutePath)
 
+        IntegratedProfile.install(userDataDir, appContext.packageName) {
+            appContext.assets.open("qiuqiu.zip")
+        }
         val custom = userDataDir.resolve(DEFAULT_CUSTOM_FILE_NAME)
         if (!custom.exists()) {
             if (custom.createNewFile()) {

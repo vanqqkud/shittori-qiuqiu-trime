@@ -144,7 +144,7 @@ class MainActivity : AppCompatActivity() {
 
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
         processIntent(intent)
-        checkNotificationPermission()
+        // Do not request notification permission during setup.
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -208,6 +208,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onPause() {
         super.onPause()
+        if (!::navController.isInitialized) return
         if (viewModel.restartBackgroundSyncWork.value == true) {
             viewModel.restartBackgroundSyncWork.value = false
             BackgroundSyncWork.forceStart(this)
@@ -216,7 +217,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (isStorageAvailable()) {
+        if (::navController.isInitialized && isStorageAvailable()) {
             SoundEffectManager.init()
         }
     }

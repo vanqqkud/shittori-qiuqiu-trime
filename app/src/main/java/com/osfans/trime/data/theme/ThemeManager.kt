@@ -22,9 +22,8 @@ object ThemeManager {
     }
 
     fun getAllThemes(): List<ThemeItem> {
-        val sharedThemes = ThemeFilesManager.listThemes(DataManager.sharedDataDir)
-        val userThemes = ThemeFilesManager.listThemes(DataManager.userDataDir)
-        return sharedThemes + userThemes
+        return ThemeFilesManager.listThemes(DataManager.userDataDir)
+            .filter { it.configId == "Rime_QiuQiu.trime" }
     }
 
     private lateinit var _activeTheme: Theme

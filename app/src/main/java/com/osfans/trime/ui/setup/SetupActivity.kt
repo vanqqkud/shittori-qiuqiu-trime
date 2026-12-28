@@ -1,210 +1,131 @@
-/*
- * SPDX-FileCopyrightText: 2015 - 2026 Rime community
- * SPDX-License-Identifier: GPL-3.0-or-later
- */
-
+// SPDX-License-Identifier: GPL-3.0-or-later
 package com.osfans.trime.ui.setup
 
-import android.app.PendingIntent
 import android.content.Intent
-import android.net.Uri
 import android.os.Bundle
-import android.view.View
-import android.widget.Button
-import androidx.activity.enableEdgeToEdge
+import android.provider.DocumentsContract
+import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AlertDialog
-import androidx.core.app.NotificationCompat
-import androidx.core.os.bundleOf
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.isGone
-import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
-import androidx.viewpager2.adapter.FragmentStateAdapter
-import androidx.viewpager2.widget.ViewPager2
-import com.osfans.trime.R
+import com.osfans.trime.core.IntegratedSetup
+import com.osfans.trime.data.prefs.AppPrefs
+import com.osfans.trime.data.sync.DataStorageMode
 import com.osfans.trime.data.sync.RimeDataSync
-import com.osfans.trime.databinding.ActivitySetupBinding
-import com.osfans.trime.ui.main.MainActivity
-import com.osfans.trime.ui.setup.SetupPage.Companion.firstUndonePage
-import com.osfans.trime.ui.setup.SetupPage.Companion.isLastPage
+import com.osfans.trime.util.InputMethodUtils
 import com.osfans.trime.util.appContext
-import com.osfans.trime.util.createNotificationChannel
-import com.osfans.trime.util.startActivity
-import com.osfans.trime.util.toast
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import splitties.systemservices.notificationManager
 
+/** Transparent first-run router. Android retains all three consent decisions. */
 class SetupActivity : FragmentActivity() {
-    private lateinit var viewPager: ViewPager2
-
-    private lateinit var skipButton: Button
-    private lateinit var prevButton: Button
-    private lateinit var nextButton: Button
-
-    private val dataPathPicker =
-        registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-            if (uri == null) return@registerForActivityResult
-            lifecycleScope.launch {
-                runCatching {
-                    withContext(Dispatchers.IO) {
-                        RimeDataSync.persistTreeUri(this@SetupActivity, uri)
-                        RimeDataSync.importToLocal(this@SetupActivity).getOrThrow()
-                    }
-                    refreshCurrentFragment()
-                    toast(R.string.setup__data_path_imported)
-                    skipButton.visibility = View.VISIBLE
-                }.onFailure {
-                    withContext(Dispatchers.IO) {
-                        RimeDataSync.clearExternalTree(this@SetupActivity)
-                    }
-                    refreshCurrentFragment()
-                    toast(R.string.setup__data_path_import_failed)
-                }
-            }
-        }
-
-    fun launchDataPathPicker() {
-        dataPathPicker.launch(null as Uri?)
-    }
-
-    fun refreshCurrentFragment() {
-        val fragment = supportFragmentManager.findFragmentByTag("f${viewPager.currentItem}")
-        (fragment as? SetupFragment)?.sync()
-    }
-
-    private fun completeSetup() {
-        startActivity<MainActivity>()
-        finish()
-    }
-
     companion object {
-        private var shown = false
-        private const val CHANNEL_ID = "setup"
-        private const val NOTIFY_ID = 87463
+        private val flags get() = appContext.getSharedPreferences("integrated", 0)
+        fun shouldShowUp() = !flags.getBoolean("configured", false)
+    }
 
-        fun shouldShowUp() = !shown && SetupPage.hasUndonePage()
+    private var phase = "start"
+    private var pickerLostFocus = false
+    private val enable = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        phase = "enabled"
+        advance()
+    }
+    private val directory = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        phase = "saving"
+        lifecycleScope.launch {
+            if (uri != null) {
+                val linked = withContext(Dispatchers.IO) {
+                    runCatching {
+                        RimeDataSync.persistTreeUri(applicationContext, uri)
+                        check(RimeDataSync.hasExternalAccess())
+                        AppPrefs.defaultInstance().profile.dataStorageMode.setValue(DataStorageMode.EXTERNAL_SYNC)
+                    }.isSuccess
+                }
+                if (linked) IntegratedSetup.start()
+                else Toast.makeText(applicationContext, "原文件夹未改动。当前使用应用存储，可在配置中关联空的 RimeQQ 文件夹。", Toast.LENGTH_LONG).show()
+            }
+            flags.edit().putBoolean("folderHandled", true).apply()
+            phase = "start"
+            advance()
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
-        val binding = ActivitySetupBinding.inflate(layoutInflater)
-        ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, windowInsets ->
-            val sysBars = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars())
-            binding.root.setPadding(
-                sysBars.left,
-                sysBars.top,
-                sysBars.right,
-                sysBars.bottom,
-            )
-            windowInsets
-        }
-        setContentView(binding.root)
-        skipButton = binding.skipButton.apply {
-            text = getString(R.string.setup__skip)
-            setOnClickListener {
-                AlertDialog
-                    .Builder(this@SetupActivity)
-                    .setMessage(R.string.setup__skip_hint)
-                    .setPositiveButton(R.string.setup__skip_hint_yes) { _, _ ->
-                        completeSetup()
-                    }.setNegativeButton(R.string.setup__skip_hint_no, null)
-                    .show()
-            }
-        }
-        prevButton =
-            binding.prevButton.apply {
-                text = getString(R.string.setup__prev)
-                setOnClickListener { viewPager.currentItem -= 1 }
-            }
-        nextButton =
-            binding.nextButton.apply {
-                setOnClickListener {
-                    if (viewPager.currentItem != SetupPage.entries.size - 1) {
-                        viewPager.currentItem += 1
-                    } else {
-                        completeSetup()
-                    }
-                }
-            }
-        viewPager = binding.viewpager
-        viewPager.adapter = Adapter()
-        viewPager.registerOnPageChangeCallback(
-            object : ViewPager2.OnPageChangeCallback() {
-                override fun onPageSelected(position: Int) = updateButtons()
-            },
-        )
-        // Skip to undone page
-        firstUndonePage()?.let { viewPager.currentItem = it.ordinal }
-        updateButtons()
-        shown = true
-        createNotificationChannel(
-            CHANNEL_ID,
-            appContext.getString(R.string.setup_channel),
-        )
+        phase = savedInstanceState?.getString("step") ?: "start"
+        if (phase == "saving") phase = "start"
+        if (phase == "picker") pickerLostFocus = true
     }
 
-    fun updateButtons() {
-        val allDone = !SetupPage.hasUndonePage()
-        val modeSetupDone = SetupPage.Mode.isDone()
-        val isFirstPage = viewPager.currentItem == 0
-        val isLastPage = viewPager.currentItem.isLastPage()
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("step", phase)
+        super.onSaveInstanceState(outState)
+    }
 
-        viewPager.isUserInputEnabled = modeSetupDone
-
-        prevButton.isGone = isFirstPage
-        skipButton.isGone = !modeSetupDone || allDone
-        nextButton.text = getString(if (isLastPage) R.string.done else R.string.setup__next)
-        nextButton.isGone = isLastPage && !allDone
-        nextButton.isEnabled = modeSetupDone
+    override fun onResume() {
+        super.onResume()
+        window.decorView.post { advance() }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (!hasFocus) return
-        for (fragment in supportFragmentManager.fragments) {
-            if (fragment.isVisible) (fragment as? SetupFragment)?.sync()
+        if (!hasFocus && phase == "picker") pickerLostFocus = true
+        if (hasFocus) window.decorView.post { advance() }
+    }
+
+    private fun advance() {
+        if (isFinishing || isDestroyed || !hasWindowFocus()) return
+        if (phase == "folder" || phase == "enabling" || phase == "saving" || phase == "closing") return
+        if (phase == "picker") {
+            if (pickerLostFocus || InputMethodUtils.checkIsTrimeSelected()) {
+                phase = "closing"
+                window.decorView.postDelayed({ closeSetup() }, 400)
+            }
+            return
         }
-        updateButtons()
-    }
-
-    override fun onPause() {
-        if (SetupPage.hasUndonePage()) {
-            NotificationCompat
-                .Builder(this, CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_qiuqiu_notification)
-                .setContentTitle(getText(R.string.trime_app_name))
-                .setContentText(getText(R.string.setup__notify_hint))
-                .setPriority(NotificationCompat.PRIORITY_HIGH)
-                .setContentIntent(
-                    PendingIntent.getActivity(
-                        this,
-                        0,
-                        Intent(this, javaClass),
-                        PendingIntent.FLAG_IMMUTABLE,
-                    ),
-                ).setAutoCancel(true)
-                .build()
-                .let { notificationManager.notify(NOTIFY_ID, it) }
+        if (phase == "start" && !flags.getBoolean("folderHandled", false) && !RimeDataSync.hasExternalAccess()) {
+            launchDataPathPicker()
+            return
         }
-        super.onPause()
+        if (!InputMethodUtils.checkIsTrimeEnabled()) {
+            if (phase == "enabled") {
+                finish()
+                return
+            }
+            phase = "enabling"
+            runCatching { enable.launch(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) }
+                .onFailure { finish() }
+            return
+        }
+        if (InputMethodUtils.checkIsTrimeSelected()) {
+            closeSetup()
+            return
+        }
+        phase = "picker"
+        runCatching { InputMethodUtils.showImePicker() }.onFailure { finish() }
+        // A few OEM pickers do not send a focus event.
+        window.decorView.postDelayed({ if (phase == "picker" && !pickerLostFocus && !isDestroyed) closeSetup() }, 10_000L)
     }
 
-    override fun onResume() {
-        notificationManager.cancel(NOTIFY_ID)
-        super.onResume()
+    private fun closeSetup() {
+        if (isFinishing || isDestroyed) return
+        if (InputMethodUtils.checkIsTrimeSelected()) flags.edit().putBoolean("configured", true).apply()
+        finish()
     }
 
-    private inner class Adapter : FragmentStateAdapter(this) {
-        override fun getItemCount(): Int = SetupPage.entries.size
-
-        override fun createFragment(position: Int): Fragment = SetupFragment().apply {
-            arguments = bundleOf("page" to SetupPage.entries[position])
+    fun launchDataPathPicker() {
+        phase = "folder"
+        val root = DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:")
+        Toast.makeText(this, "新建或选择 RimeQQ 保留学习词库，返回可跳过", Toast.LENGTH_LONG).show()
+        runCatching { directory.launch(root) }.onFailure {
+            flags.edit().putBoolean("folderHandled", true).apply()
+            phase = "start"
+            advance()
         }
     }
+
+    fun updateButtons() = advance()
+    fun refreshCurrentFragment() = advance()
 }

@@ -68,9 +68,11 @@ android {
             resValue("string", "trime_app_name", "@string/app_name_release")
         }
         debug {
-            applicationIdSuffix = ".qiuqiu"
+            applicationIdSuffix = ".qiuqiu.integrated"
+            isDebuggable = false
+            isJniDebuggable = false
 
-            resValue("string", "trime_app_name", "球球同文v1.0.7")
+            resValue("string", "trime_app_name", "球球同文v1.0.7整合版")
         }
         all {
             // remove META-INF/version-control-info.textproto

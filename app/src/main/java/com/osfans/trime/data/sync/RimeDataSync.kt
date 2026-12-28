@@ -96,6 +96,7 @@ object RimeDataSync {
         context: Context,
         uri: Uri,
     ) {
+        IntegratedFolder.checkDestination(context.contentResolver, uri)
         val previous = treeUri()
         context.contentResolver.takePersistableUriPermission(uri, uriPermissionFlags)
         prefs.externalRimeTreeUri.setValue(uri.toString())
@@ -125,9 +126,8 @@ object RimeDataSync {
                 val rootId = DocumentsContract.getTreeDocumentId(treeUri)
                 val destRoot = DataManager.userDataDir
                 val index = SyncIndex.load()
-                val skipUserDb = !UserDbMigration.shouldImportUserDb()
-                val files = SafTreeWalker.listFiles(cr, treeUri, rootId, skipUserDb = skipUserDb)
-                val externalPaths = files.map { it.relativePath }.toSet()
+                val files = SafTreeWalker.listFiles(cr, treeUri, rootId, skipUserDb = true)
+                    .filter { IntegratedFolder.isSnapshot(it.relativePath) }
                 val createdDirs = LocalDirectoryGate()
                 val copyResults =
                     BoundedCopyPool.mapParallel(files, parallelism) { entry ->
@@ -141,14 +141,13 @@ object RimeDataSync {
                             createdDirs,
                         )
                     }
-                val removeResult = OrphanCleaner.removeLocalOrphans(destRoot, externalPaths)
                 SyncIndex.save(SyncIndex.withCurrentTree(mergeIndexEntries(index.entries, copyResults)))
                 val importStats = mergeStats(copyResults.map { it.result })
                 if (UserDbMigration.shouldImportUserDb() && importStats.failed == 0) {
                     UserDbMigration.markImported()
                 }
                 DeployNotification.notifyPartialCopyIfNeeded(
-                    importStats + removeResult.toCopyResult(),
+                    importStats,
                     "importToLocal",
                 )
             }.onFailure { Timber.e(it, "importToLocal failed") }
@@ -159,91 +158,14 @@ object RimeDataSync {
         }
     }
 
-    suspend fun exportConfigFilesToExternal(context: Context = appContext): Result<SyncStats> = withContext(Dispatchers.IO) {
-        if (!usesExternalSync(context)) {
-            return@withContext Result.success(SyncStats())
-        }
-        runCatching {
-            Timber.d(
-                "exportConfigFilesToExternal: exporting ${DataManager.POST_SCHEMA_DEPLOY_EXPORT_FILES}",
-            )
-            val treeUri = treeUri() ?: error("No data path selected")
-            check(hasExternalAccess(context)) { "No access to data path" }
-            val cr = context.contentResolver
-            val rootId = DocumentsContract.getTreeDocumentId(treeUri)
-            val srcRoot = DataManager.userDataDir
-            val index = SyncIndex.load()
-            val listing = SafTreeWalker.listTree(cr, treeUri, rootId)
-            val cache = SafPathCache(listing, rootId)
-            val copyResults =
-                DataManager.POST_SCHEMA_DEPLOY_EXPORT_FILES.map { fileName ->
-                    val sourceFile = srcRoot.resolve(fileName)
-                    if (!sourceFile.isFile) {
-                        Timber.w("Skip exporting missing config file: $fileName")
-                        IndexedCopyResult(CopyResult(0, 1, deleted = 0, failed = 0, bytesCopied = 0), null)
-                    } else {
-                        copyLocalToSaf(
-                            cr,
-                            treeUri,
-                            sourceFile,
-                            srcRoot,
-                            index.entries,
-                            cache,
-                            force = true,
-                        )
-                    }
-                }
-            SyncIndex.save(SyncIndex.withCurrentTree(mergeIndexEntries(index.entries, copyResults)))
-            mergeStats(copyResults.map { it.result }).also { stats ->
-                Timber.d(
-                    "exportConfigFilesToExternal: copied=${stats.copied}, " +
-                        "skipped=${stats.skipped}, failed=${stats.failed}",
-                )
-                check(stats.failed == 0) { "Failed to export ${stats.failed} config file(s)" }
-            }
-        }.onFailure { Timber.e(it, "exportConfigFilesToExternal failed") }
-    }
+    // App-private program assets are neither exported nor imported as backups.
+    @Suppress("UNUSED_PARAMETER")
+    suspend fun exportConfigFilesToExternal(context: Context = appContext): Result<SyncStats> =
+        Result.success(SyncStats())
 
-    suspend fun importThemeToLocal(
-        context: Context = appContext,
-        configId: String,
-    ): Result<SyncStats> = withContext(Dispatchers.IO) {
-        runCatching {
-            if (!usesExternalSync(context) || !hasExternalAccess(context)) {
-                return@runCatching SyncStats()
-            }
-            val treeUri = treeUri() ?: return@runCatching SyncStats()
-            val cr = context.contentResolver
-            val rootId = DocumentsContract.getTreeDocumentId(treeUri)
-            val destRoot = DataManager.userDataDir
-            val themeFileName = "$configId.yaml"
-            val index = SyncIndex.load()
-            val entry =
-                SafTreeWalker
-                    .listFiles(cr, treeUri, rootId)
-                    .find { it.relativePath == themeFileName }
-            if (entry == null) {
-                Timber.d("Theme file '$themeFileName' not found at external root, skip import")
-                return@runCatching SyncStats()
-            }
-            val createdDirs = LocalDirectoryGate()
-            val copyResult =
-                copySafToLocal(
-                    context,
-                    treeUri,
-                    entry,
-                    destRoot,
-                    index.entries,
-                    externalWins = true,
-                    createdDirs,
-                )
-            SyncIndex.save(SyncIndex.withCurrentTree(mergeIndexEntries(index.entries, listOf(copyResult))))
-            DeployNotification.notifyPartialCopyIfNeeded(
-                mergeStats(listOf(copyResult.result)),
-                "importThemeToLocal for '$configId'",
-            )
-        }.onFailure { Timber.e(it, "importThemeToLocal failed for '$configId'") }
-    }
+    @Suppress("UNUSED_PARAMETER")
+    suspend fun importThemeToLocal(context: Context = appContext, configId: String): Result<SyncStats> =
+        Result.success(SyncStats())
 
     suspend fun exportToExternal(context: Context = appContext): Result<SyncStats> = withContext(Dispatchers.IO) {
         if (!usesExternalSync(context)) {
@@ -259,7 +181,9 @@ object RimeDataSync {
                 return@runCatching SyncStats()
             }
             val index = SyncIndex.load()
-            val localFiles = listLocalFiles(srcRoot)
+            val localFiles = listLocalFiles(srcRoot).filter {
+                IntegratedFolder.isSnapshot("sync/" + it.relativeTo(srcRoot).invariantSeparatorsPath)
+            }
             val listing = SafTreeWalker.listTree(cr, treeUri, rootId)
             val cache = SafPathCache(listing, rootId)
             val indexData = SyncIndex.withCurrentTree(index.entries)

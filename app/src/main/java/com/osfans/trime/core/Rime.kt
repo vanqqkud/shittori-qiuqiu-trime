@@ -168,8 +168,11 @@ class Rime :
         // runs. The import progress notification is suppressed so syncing does
         // not show a deploy notification.
         if (RimeDataSync.usesExternalSync() && RimeDataSync.hasExternalAccess(appContext)) {
-            RimeDataSync.importToLocal(appContext, showProgress = false)
+            val imported = RimeDataSync.importToLocal(appContext, showProgress = false)
                 .onFailure { Timber.e(it, "Failed to import before user-data sync") }
+                .getOrNull()
+                ?: return@withLock false
+            if (imported.failed > 0) return@withLock false
         }
         // RimeSyncUserData schedules maintenance asynchronously and returns once the
         // worker is started. Wait for DeployMessage so callers (e.g. export) only
@@ -259,11 +262,11 @@ class Rime :
         emitResponse()
     }
 
-    override suspend fun availableSchemata(): Array<SchemaItem> = withRimeContext { getAvailableRimeSchemaList() }
+    override suspend fun availableSchemata(): Array<SchemaItem> = withRimeContext { getAvailableRimeSchemaList().filter { it.id == "rime_qiuqiu" }.toTypedArray() }
 
     override suspend fun enabledSchemata(): Array<SchemaItem> = withRimeContext { getSelectedRimeSchemaList() }
 
-    override suspend fun setEnabledSchemata(schemaIds: Array<String>) = withRimeContext { selectRimeSchemas(schemaIds) }
+    override suspend fun setEnabledSchemata(schemaIds: Array<String>) = withRimeContext { schemaIds.contentEquals(arrayOf("rime_qiuqiu")) && selectRimeSchemas(schemaIds) }
 
     override suspend fun selectedSchemata(): Array<SchemaItem> = withRimeContext { getRimeSchemaList() }
 
@@ -332,7 +335,8 @@ class Rime :
             fullCheck: $fullCheck
             """.trimIndent(),
         )
-        startupRime(sharedDataDir, userDataDir, BuildConfig.BUILD_VERSION_NAME, fullCheck)
+        val initial = !IntegratedSetup.hasIndex()
+        startupRime(sharedDataDir, userDataDir, BuildConfig.BUILD_VERSION_NAME, fullCheck || initial)
     }
 
     private fun processKeyInner(value: Int, modifiers: Int, isVirtual: Boolean): Boolean {
@@ -463,8 +467,11 @@ class Rime :
 
     fun startup() {
         if (!RimeDataSync.isStorageAvailable(appContext)) {
-            Timber.w("Skip starting rime: storage not available!")
-            return
+            if (!RimeDataSync.isRuntimeReady()) return
+            // Losing access to a backup folder must not disable input.
+            AppPrefs.defaultInstance().profile.dataStorageMode.setValue(
+                com.osfans.trime.data.sync.DataStorageMode.APP_STORAGE,
+            )
         }
         if (lifecycle.currentState != RimeLifecycle.State.STOPPED) {
             Timber.w("Skip starting rime: not at stopped state!")
