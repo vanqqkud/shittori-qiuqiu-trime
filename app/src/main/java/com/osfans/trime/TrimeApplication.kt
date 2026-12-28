@@ -151,7 +151,7 @@ class TrimeApplication : Application() {
         private var instance: TrimeApplication? = null
         private var lastPid: Int? = null
 
-        fun getInstance() = instance ?: throw IllegalStateException("Trime application is not created!")
+        fun getInstance() = instance ?: throw IllegalStateException("Application is not ready")
 
         fun getLastPid() = lastPid
 

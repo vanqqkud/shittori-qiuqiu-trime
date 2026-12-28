@@ -76,7 +76,11 @@ object ThemeManager {
             return null
         }
         return try {
-            val node = Yaml.parseToYamlNode(file.readText())
+            // Also cover cached themes from earlier installations without rewriting user files.
+            val clean = com.osfans.trime.data.base.RootInstaller.adaptTheme(
+                file.readText(), com.osfans.trime.util.appContext.packageName,
+            )
+            val node = Yaml.parseToYamlNode(clean)
             val mapping = node.mapping
             if (mapping == null) {
                 Timber.w("Failed to load theme '$id': YAML root is not a mapping")

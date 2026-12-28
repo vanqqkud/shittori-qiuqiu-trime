@@ -25,14 +25,14 @@ android {
         applicationId = "rime.qq"
         minSdk = 21
         targetSdk = 36
-        versionCode = 20261234
+        versionCode = 20261235
         versionName = "1.0.7"
 
         multiDexEnabled = true
-        buildConfigField("String", "BUILDER", "\"${project.builder}\"")
+        buildConfigField("String", "BUILDER", "\"Qiuqiu\"")
         buildConfigField("long", "BUILD_TIMESTAMP", project.buildTimestamp)
         buildConfigField("String", "BUILD_COMMIT_HASH", "\"${project.buildCommitHash}\"")
-        buildConfigField("String", "BUILD_GIT_REPO", "\"${project.buildGitRepo}\"")
+        buildConfigField("String", "BUILD_GIT_REPO", "\"\"")
         buildConfigField("String", "BUILD_VERSION_NAME", "\"${project.buildVersionName}\"")
     }
 

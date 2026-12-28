@@ -32,6 +32,15 @@ jobs:
           grep -F 'DATA_STORAGE_MODE, DataStorageMode.APP_STORAGE' "$src/data/prefs/AppPrefs.kt"
           grep -F 'assets.open("qiuqiu.zip")' "$src/core/IntegratedSetup.kt"
           if grep -E 'RootTree|OPEN_DOCUMENT_TREE|DownloadBackup|persistTreeUri' "$src/core/IntegratedSetup.kt" "$src/ui/setup/SetupActivity.kt"; then exit 1; fi
+      - name: Check offline About and refresh stock shortcut labels
+        run: |
+          set -e
+          src=app/src/main/java/com/osfans/trime
+          about=$src/ui/main/AboutFragment.kt
+          grep -F 'text = "球球同文"' "$about"
+          if grep -E 'https?://|Intent|BUILD_GIT|BUILDER|Telegram|QQ_GROUP|update|Update' "$about"; then exit 1; fi
+          cmp LICENSE app/src/main/res/raw/qiuqiu_gpl_v3.txt
+          python3 .github/ci/brand-stock.py
       - name: Setup Java
         uses: actions/setup-java@v6
         with:
@@ -51,7 +60,7 @@ jobs:
           python3 - <<'PY'
           import pathlib, xml.etree.ElementTree as ET
           reports = list(pathlib.Path('app/build/test-results/testDebugUnitTest').glob('TEST-*.xml'))
-          for name, minimum in [('PhysicalKeyboardStateTest', 10), ('QiuqiuKeyboardLayoutTest', 14), ('QuickPunctuationTest', 6), ('SchemaDeploymentTest', 5), ('IntegratedProfileTest', 33), ('RetainedLearningTest', 8)]:
+          for name, minimum in [('PhysicalKeyboardStateTest', 10), ('QiuqiuKeyboardLayoutTest', 14), ('QuickPunctuationTest', 6), ('SchemaDeploymentTest', 5), ('IntegratedProfileTest', 34), ('RetainedLearningTest', 8)]:
               roots = [ET.parse(x).getroot() for x in reports if name in x.name]
               assert roots, f'No {name} report'
               n = sum(int(x.attrib['tests']) for x in roots)

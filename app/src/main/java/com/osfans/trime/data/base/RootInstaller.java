@@ -12,7 +12,7 @@ import java.util.regex.Pattern;
 public final class RootInstaller {
     private RootInstaller() {}
     private static final String FULL = "539aaca82b0f6e3f61a5f6220f26ca93ae132802e729c2de404035aed91bc3a5";
-    static final String PLUS = "edfeb4f1c481dc9ce11c4aeafe42620b8b8c878d7accb43ac69bad0d1ba437cf";
+    static final String PLUS = "19be642b9be92ea31cbecbaf53f19b6804d2c9d058e7d7068e5ba51c2a052d40";
     private static final String THEME = "Rime_QiuQiu.trime.yaml";
     private static final String[] REQUIRED = {
         "rime_qiuqiu.schema.yaml", "lua/rime_qiuqiu.lua", THEME,
@@ -43,7 +43,15 @@ public final class RootInstaller {
     }
     public static String adaptTheme(String value, String appId) {
         return Pattern.compile("option: com[.]osfans[.]trime[.]qiuqiu(?=/|\\s|$)")
-            .matcher(value).replaceAll(Matcher.quoteReplacement("option: " + appId));
+            .matcher(value).replaceAll(Matcher.quoteReplacement("option: " + appId))
+            .replace("同文組件", "球球设置")
+            .replace("同文主頁", "球球主页")
+            .replace("同文網址", "输入法名称")
+            .replace("label: 同文", "label: 球球")
+            .replace("label: \"同文\"", "label: \"球球\"")
+            .replace("commit: https://github.com/osfans/trime", "commit: 球球同文")
+            .replace("commit: \"https://github.com/osfans/trime\"", "commit: \"球球同文\"")
+            .replace("https://github.com/osfans/trime", appId + "/com.osfans.trime.ui.main.MainActivity");
     }
     private static void clean(File dir) throws IOException {
         if (!dir.exists()) return;
