@@ -7,12 +7,9 @@
 
 <resources xmlns:xliff="urn:oasis:names:en:xliff:document:1.2">
     <!-- Input Method Platform Tittle  -->
-    <string name="app_name_release">Trime</string>
-    <string name="app_name_debug">Trime (Debug)</string>
+    <string name="app_name_release">球球同文</string>
+    <string name="app_name_debug">球球同文 (Debug)</string>
     <!-- Preference settings -->
-    <string name="qq_group_1">Trime QQ group 1</string>
-    <string name="qq_group_2">Trime QQ group 2</string>
-    <string name="rime_qq_group">RIME QQ group</string>
     <string name="librime_version">RIME version</string>
     <string name="opencc_version">OpenCC version</string>
     <string name="current_version">Current version</string>
@@ -69,8 +66,8 @@
     <string name="custom_sound_effect_name">Custom key Sound Effect</string>
     <string name="setup__next">Next</string>
     <string name="done">Done</string>
-    <string name="setup__enable_ime_hint">Enable <b>Trime</b> in Language and input settings</string>
-    <string name="setup__select_ime_hint">Select <b>Trime</b> as your default input method</string>
+    <string name="setup__enable_ime_hint">Enable <b>球球同文</b> in Language and input settings</string>
+    <string name="setup__select_ime_hint">Select <b>球球同文</b> as your default input method</string>
     <string name="setup__enable_ime">Enable Input Method</string>
     <string name="setup__select_ime">Select Input Method</string>
     <string name="setup__prev">Prev</string>
@@ -88,7 +85,6 @@
     <string name="hook_ctrl_zy">Hook Ctrl+Z/Y</string>
     <string name="key_swipe_velocity">The speed of triggering the button swipe gesture (the distance/velocity is sufficient)</string>
     <string name="build_info">Build Info</string>
-    <string name="telegram">Telegram</string>
     <string name="quick_bar">Quick bar</string>
     <string name="copy_done">Copied to clipboard!</string>
     <string name="hook_shift_space">Ignore Shift locked for Space</string>
@@ -112,7 +108,7 @@
     <string name="clear">Clear Screen</string>
     <string name="export">Export</string>
     <string name="scroll_to_bottom">Jump to Bottom</string>
-    <string name="developer">Developer</string>
+    <string name="developer">Diagnostics</string>
     <string name="profile">Profile</string>
     <string name="virtual_keyboard">Virtual Keyboard</string>
     <string name="theme">Keyboard Style</string>
@@ -149,7 +145,7 @@
     <string name="enable_landscape_mode">Enable Landscape Mode</string>
     <string name="split_space_percent">Auto Split Keyboard Space Ratio</string>
     <string name="setup__step_three">Setup 3</string>
-    <string name="setup__select_data_path_hint">Choose how <b>Trime</b> stores Rime data</string>
+    <string name="setup__select_data_path_hint">Choose how <b>球球同文</b> stores Rime data</string>
     <string name="setup__select_data_path">Select external data directory…</string>
     <string name="setup__data_path_imported">已载入 RimeQQ。</string>
     <string name="setup__data_path_import_failed">请检查 RimeQQ 文件夹并重新授权。</string>
@@ -247,7 +243,7 @@
     <string name="preferred_voice_input">Preferred voice input</string>
     <string name="no_voice_input_installed">No voice input installed</string>
     <string name="inline_suggestions">Show inline autofill suggestions</string>
-    <string name="update_config">Update config</string>
+    <string name="update_config">Reload configuration</string>
     <string name="share">Share</string>
     <string name="word_segment">Word segment</string>
     <string name="star_success">Star success</string>

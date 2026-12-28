@@ -48,6 +48,17 @@ class IntegratedProfileTest {
         val option = "option: $app/com.osfans.trime.ui.main.MainActivity"
         assertEquals(option, RootInstaller.adaptTheme(option, app))
     }
+    @Test fun legacyShortcutLabelsAreLocal() {
+        val name = "rime.qq"
+        for (quote in listOf("", "\"")) {
+            val yaml = "label: ${quote}同文${quote}\ncommit: ${quote}https://github.com/osfans/trime${quote}"
+            val local = RootInstaller.adaptTheme(yaml, name)
+            assertFalse(local.contains("github.com"))
+            assertTrue(local.contains("label: ${quote}球球${quote}"))
+            assertTrue(local.contains("commit: ${quote}球球同文${quote}"))
+            assertEquals(local, RootInstaller.adaptTheme(local, name))
+        }
+    }
     @Test fun onlyProfileDirectories() {
         for (d in listOf("sync", "build", "a.userdb", "Android", "Download")) assertFalse(RootInstaller.allowedDirectory(d))
     }

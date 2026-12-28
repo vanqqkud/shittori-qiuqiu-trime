@@ -177,6 +177,9 @@ class MainActivity : AppCompatActivity() {
             menu.item(R.string.developer) {
                 navController.navigate(NavigationRoute.Developer)
             },
+            menu.item(R.string.open_source_licenses) {
+                navController.navigate(NavigationRoute.License)
+            },
             menu.item(R.string.about) {
                 navController.navigate(NavigationRoute.About)
             },
