@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Provide reproducible Linux dependencies for running a local profile offline.
+# No checkout and no signing keys or input data on the runner.
+name: Prepare local IME tests
+on:
+  push:
+    branches: [qiuqiu-v1.1.0-manual]
+    paths: ['.github/workflows/local-ime-check.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  local-engine:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Resolve Debian test dependencies
+        run: |
+          mkdir packages
+          docker run --rm -v "$PWD/packages:/out" debian:trixie-slim sh -ec '
+            rm -f /etc/apt/apt.conf.d/docker-clean
+            apt-get update -qq
+            apt-get --no-install-recommends -y --download-only install librime-dev librime-plugin-lua librime-bin
+            cp /var/cache/apt/archives/*.deb /out/
+            cd /out
+            apt-get download apksigner libapksig-java
+            sha256sum *.deb > manifest.txt
+          '
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux-ime-test-dependencies
+          path: packages/
+          retention-days: 1
+          if-no-files-found: error
