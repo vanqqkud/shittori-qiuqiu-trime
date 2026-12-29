@@ -58,7 +58,7 @@ public final class RootInstaller {
         if (children != null) for (File item : children) clean(item);
         if (!dir.delete()) throw new IOException("staging cleanup");
     }
-    // 1.0.8 ships the v2 assets with only a schema name/version bump. Do not
+    // Keep local edits and avoid replacing identical schema and marker files. Do not
     // replace local edits with packaged defaults. Only a pristine old schema
     // can be upgraded in place. Missing or empty required files are repaired.
     public static boolean keepLocal(boolean upgrade, String name, File local, File bundled) throws IOException {
@@ -66,8 +66,11 @@ public final class RootInstaller {
         if ("custom_phrase.txt".equals(name) || "personal_phrase_t9.txt".equals(name)) return true;
         if (!upgrade || local.length() == 0) return false;
         if (!"rime_qiuqiu.schema.yaml".equals(name) || local.length() != bundled.length()) return true;
-        String previous = text(bundled).replace("1.0.8", "1.0.7");
-        return !text(local).equals(previous);
+        String current = text(bundled);
+        String existing = text(local);
+        if (existing.equals(current)) return true;
+        if (current.contains("1.1.2")) return !existing.equals(current.replace("1.1.2", "1.1.0"));
+        return !existing.equals(current.replace("1.0.8", "1.0.7"));
     }
     private static String text(File file) throws IOException {
         try (InputStream input = new FileInputStream(file)) {
@@ -142,6 +145,7 @@ public final class RootInstaller {
                 target.getParentFile().mkdirs();
                 if (!new File(work, name).renameTo(target)) throw new IOException("runtime copy");
             }
+            if (upgrade && marker.length() == 64 && code.toString().equals(text(marker))) return;
             File nextMarker = new File(work, MARKER);
             try (OutputStream file = new FileOutputStream(nextMarker)) {
                 file.write(code.toString().getBytes(StandardCharsets.US_ASCII));

@@ -176,6 +176,14 @@ class RetainedLearningTest {
         }
     }
 
+    @Test fun repeatInstallPreservesCurrentSchema() = withStore { home, _ ->
+        val fresh = home.resolve("bundled").apply { writeText("version: 1.1.2") }
+        val local = home.resolve("local").apply { writeText("version: 1.1.2") }
+        assertTrue(RootInstaller.keepLocal(true, "rime_qiuqiu.schema.yaml", local, fresh))
+        local.writeText("version: 1.1.0")
+        assertFalse(RootInstaller.keepLocal(true, "rime_qiuqiu.schema.yaml", local, fresh))
+    }
+
     @Test fun onlyStockSchemaBumpsAutomatically() = withStore { home, _ ->
         val fresh = home.resolve("bundled").apply { writeText("version: 1.0.8") }
         val local = home.resolve("local").apply { writeText("version: 1.0.7") }
