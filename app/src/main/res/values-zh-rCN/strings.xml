@@ -58,7 +58,7 @@
     <string name="deploy_finish">部署完成</string>
     <string name="system_default">系统默认</string>
     <string name="key_swipe_travel">触发按键滑动手势的距离</string>
-    <string name="trime_app_slogan">球球同文_手机平板（半自动版v3）</string>
+    <string name="trime_app_slogan">1.0.8</string>
     <string name="custom_sound_effect_name">自定义按键音效</string>
     <string name="setup__next">下一步</string>
     <string name="done">完成</string>
@@ -162,7 +162,7 @@
     <string name="grant_permission">授予权限</string>
     <string name="notification_permission_title">没有通知权限</string>
     <string name="notification_permission_message">没有发送通知的权限，我们无法在一些耗时操作完成时通知您。</string>
-    <string name="rime_daemon">Rime 守护程序</string>
+    <string name="rime_daemon">@string/trime_app_name</string>
     <string name="restarting_rime">正在重新启动 Rime</string>
     <string name="select_current_schema">选择当前方案</string>
     <string name="enable_schemata">启用方案</string>
