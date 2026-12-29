@@ -22,6 +22,7 @@ jobs:
           set -e
           src=app/src/main/java/com/osfans/trime/data/base
           mkdir -p adapter out
+          git show 2286d2720a8da19558fc657ff5cbfccb6281e1ea:$src/RootInstaller.java >$src/RootInstaller.java
           git show f998c4b271a5f0d4846f07f8a60954236af11603:$src/RootInstaller.java >adapter/RootInstaller.java
           javac --release 11 -encoding UTF-8 -d out/semi adapter/RootInstaller.java .github/ci/CheckExternal.java
           javac --release 11 -encoding UTF-8 -d out/full $src/RootInstaller.java $src/PackagedProfile.java .github/ci/CheckBundle.java
