@@ -25,17 +25,18 @@ def tap(ui,*labels):
 ui=capture('initial')
 if tap(ui,'select external data directory…','action_button','选择外部数据目录…'):
     ui=capture('directory')
-    if not any(x in ui for x in ('use this folder','使用此文件夹','action_menu_select')) and tap(ui,'rimeqq'):
-        ui=capture('open')
+    for j in range(5):
+        if any(x in ui for x in ('use this folder','使用此文件夹','action_menu_select')):break
+        ui=capture('wait'+str(j))
+    assert 'rimeqq' in ui and 'qq11.json' in ui
     if tap(ui,'use this folder','使用此文件夹','action_menu_select'):
         ui=capture('grant')
-        tap(ui,'allow','允许','button1','android:id/button1','allow access')
+        assert tap(ui,'allow','允许','button1','android:id/button1','allow access')
         time.sleep(3)
 for i in range(5):
     ui=capture('step'+str(i))
     if '球球同文输入法' in ui:break
-    if i==1 and 'sync_from_external_option' in ui and 'action_button' in ui:
-        tap(ui,'app_specific_storage_option');time.sleep(.6)
+    if 'use this folder' in ui:raise AssertionError('no folder permission')
     if not tap(ui,'next','done','next_button','完成','下一步'):
         adb('shell','am','start','-n','com.osfans.trime.qiuqiu.v112/com.osfans.trime.MainLauncherAlias')
 assert '球球同文输入法' in ui and '版本号：v1.1.2' in ui
@@ -43,7 +44,7 @@ if tap(ui,'keyboard style','键盘样式'):
     theme=capture('keyboard')
     if tap(theme,'themes','主题','select desired theme'):
         options=capture('picker')
-        assert "tongwenfeng" not in options and "預設" not in options
+        assert "rime_qiuqiu" in options and "tongwenfeng" not in options and "預設" not in options
         adb('shell','input','keyevent','BACK')
         time.sleep(.4)
     adb('shell','input','keyevent','BACK')

@@ -114,7 +114,7 @@ jar cf probe.jar -C classes .
 echo no | avdmanager create avd -n notices -k "system-images;android-35;google_apis;x86_64" --force
 emulator -avd notices -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -no-metrics >emulator.log 2>&1 &
 pid=$!
-trap 'adb logcat -d -s NoticeProbe AndroidRuntime | tail -45 || true; tail -10 emulator.log; kill "$pid" || true' EXIT
+trap 'adb logcat -d -s NoticeProbe AndroidRuntime | tail -45 || true; tail -10 "$RUNNER_TEMP/notice-test/emulator.log" || true; kill "$pid" || true' EXIT
 timeout 150 adb wait-for-device
 for i in $(seq 1 110); do
     if adb shell getprop sys.boot_completed | grep -q 1; then break; fi
@@ -162,7 +162,7 @@ adb shell settings put global transition_animation_scale 0
 adb shell settings put global animator_duration_scale 0
 # Build a disposable folder with the project's standard open-source fallback theme only.
 mkdir -p data
-unzip -p dist/manual.apk assets/shared/trime.yaml > data/Rime_QiuQiu.trime.yaml
+unzip -p dist/manual.apk assets/shared/trime.yaml | sed -E 's/^name: .*/name: Rime_QiuQiu/' > data/Rime_QiuQiu.trime.yaml
 printf '{}' > data/qq11.json
 adb shell mkdir -p /sdcard/RimeQQ
 adb push data/. /sdcard/RimeQQ/
