@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-name: Qiuqiu 1.0.8 Semi-automatic startup text
+name: Qiuqiu 1.0.8 Semi-automatic IME label and notifications
 on:
   push:
-    branches: [qiuqiu-v1.0.8-semi-text]
+    branches: [qiuqiu-v1.0.8-semi-notice]
   workflow_dispatch:
 permissions:
   contents: read
@@ -108,7 +108,10 @@ jobs:
           grep -q "球球同文1.0.8" dist/APK-metadata.txt
           "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump resources dist/*.apk > resource-dump.txt
           grep -F -A 8 "string/trime_app_slogan" resource-dump.txt | tee dist/IME-label.txt
-          grep -Fq "球球同文_手机平板（半自动版v3）" dist/IME-label.txt
+          test "$(grep -Fc '"1.0.8"' dist/IME-label.txt)" -ge 3
+          if grep -Fq "半自动" resource-dump.txt; then exit 1; fi
+          if grep -Fq 'Rime 守护程序' resource-dump.txt; then exit 1; fi
+          grep -F '半自动版 v3' app/src/main/java/com/osfans/trime/ui/main/AboutFragment.kt
           grep -F -A 4 "drawable/qiuqiu_app_icon_adaptive" resource-dump.txt | tee dist/Icon-resources.txt
           grep -F -A 4 "drawable/qiuqiu_app_icon_monochrome" resource-dump.txt | tee -a dist/Icon-resources.txt
           grep -F -A 5 "mipmap/ic_app_icon" resource-dump.txt | tee -a dist/Icon-resources.txt
@@ -127,6 +130,11 @@ jobs:
               def has(xml, value):
                   return any(value.encode(enc) in xml for enc in ('utf-8', 'utf-16le'))
               ime = [x for x in layouts if has(x, 'imeSubtypeMode')]
+              dex = [z.read(p) for p in z.namelist() if p.endswith('.dex')]
+              assert sum(d.count('半自动'.encode()) for d in dex) == 1
+              assert any('半自动版 v3'.encode() in d for d in dex)
+              assert any('部署通知'.encode() in d for d in dex)
+              assert not any(has(z.read('resources.arsc'),s) for s in ('半自动','Rime 守护程序','Rime 常駐程式','Rime Daemon'))
               assert len(ime) >= 2 and any(has(x, 'supportsInlineSuggestions') for x in ime)
               assert not any(has(x, 'settingsActivity') for x in ime)
               print('Checked legacy and API 30+ compiled input method metadata')
@@ -147,10 +155,16 @@ jobs:
           if unzip -Z1 dist/*.apk | grep -E 'qiuqiu.zip|/RimeQQ/|rime_qiuqiu[.]|[.]userdb'; then exit 1; fi
           cp app/build/test-results/testDebugUnitTest/TEST-*IntegratedProfileTest*.xml dist/
           if grep -qE '(^application-debuggable|android.permission.INTERNET|REQUEST_INSTALL_PACKAGES|MANAGE_EXTERNAL_STORAGE|WRITE_SECURE_SETTINGS)' dist/APK-metadata.txt; then exit 1; fi
+      - name: Check deployment notifications with and without permission on Android 15
+        timeout-minutes: 15
+        run: |
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          sdkmanager --install "platform-tools" "emulator" "system-images;android-35;google_apis;x86_64"
+          bash .github/ci/notice-smoke.sh
       - name: Upload verified APK and tests
         uses: actions/upload-artifact@v7
         with:
-          name: Qiuqiu-1.0.8-semi-text-arm64
+          name: Qiuqiu-1.0.8-semi-notice-arm64
           path: dist/
           if-no-files-found: error
           retention-days: 90
