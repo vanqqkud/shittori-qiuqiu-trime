@@ -1,0 +1,76 @@
+name: Check keyboard on a disposable emulator
+on:
+  push:
+    branches: [qiuqiu-v1.1.0-ime-tests]
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  CI_NAME: Local keyboard regression
+  BUILD_VERSION_NAME: v1.1.0
+  BUILD_ABI: x86_64
+jobs:
+  virtual-editor:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 36
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+          cache: gradle
+      - uses: android-actions/setup-android@v4
+      - name: SDK and synthetic profile
+        run: |
+          sdkmanager --install "platforms;android-36" "build-tools;36.0.0" "cmake;3.31.6" "ndk;28.0.13004108"
+          python3 .github/ci/brand-stock.py
+          python3 .github/ime-check/fixture.py
+      - name: Build x86 emulator fixture
+        run: make debug
+      - name: Start isolated emulator
+        run: |
+          mkdir -p evidence
+          sudo chmod a+rw /dev/kvm
+          sdkmanager "emulator" "system-images;android-34;default;x86_64"
+          echo no | avdmanager create avd --force -n qtest --package "system-images;android-34;default;x86_64" -d pixel_5
+          echo "hw.keyboard=no" >> ~/.android/avd/qtest.avd/config.ini
+          "$ANDROID_HOME/emulator/emulator" -avd qtest -no-window -noaudio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel on -memory 2600 >evidence/emulator.log 2>&1 &
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          timeout 165 adb wait-for-device
+          for i in {1..90}; do
+            if adb shell getprop sys.boot_completed | grep -q 1; then break; fi
+            sleep 2
+          done
+          adb shell input keyevent 82
+          adb shell settings put secure show_ime_with_hard_keyboard 1
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          adb install -r app/build/outputs/apk/debug/*.apk
+          ime=com.osfans.trime.qiuqiu.manual.v11/com.osfans.trime.ime.core.TrimeInputMethodService
+          adb shell ime enable "$ime"
+          adb shell ime set "$ime"
+          adb shell am start -n com.osfans.trime.qiuqiu.manual.v11/com.osfans.trime.TestField
+          sleep 16
+          adb shell input tap 420 270
+          sleep 3
+          adb exec-out screencap -p > evidence/start.png
+          python3 .github/ime-check/drive.py
+      - name: Recorder
+        if: always()
+        run: |
+          mkdir -p evidence
+          timeout 10 adb exec-out screencap -p > evidence/final.png || true
+          timeout 10 adb logcat -d -t 2600 > evidence/android.log || true
+          timeout 10 adb shell dumpsys input_method > evidence/ime.log || true
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: synthetic-input-trace
+          path: evidence/
+          retention-days: 2

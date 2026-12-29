@@ -1,0 +1,56 @@
+import re, time, subprocess as sp, xml.etree.ElementTree as ET
+from pathlib import Path
+folder=Path('evidence')
+def adb(*args):
+    return sp.check_output(['adb',*map(str,args)],timeout=22)
+def snap(tag):
+    global ui
+    time.sleep(.62)
+    (folder/(tag+'.png')).write_bytes(adb('exec-out','screencap','-p'))
+    adb('shell','uiautomator','dump','/sdcard/check.xml')
+    doc=adb('exec-out','cat','/sdcard/check.xml')
+    (folder/(tag+'.xml')).write_bytes(doc)
+    ui={}
+    for n in ET.fromstring(doc).iter('node'):
+        x,y,r,b=map(int,re.findall(r'\d+',n.attrib['bounds']))
+        for s in [n.get('text'), n.get('content-desc')]:
+            if s and x<r and y<b:ui[s]=((x+r)//2,(y+b)//2)
+        if n.get('class')=='android.widget.EditText':
+            print(tag,'Editor',n.get('text'),flush=True)
+    print(tag,list(ui)[-34:],flush=True)
+def tap(s):
+    if s not in ui:raise RuntimeError('Missing '+s)
+    adb('shell','input','tap',*ui[s])
+    time.sleep(.24)
+snap('01')
+if '表情' not in ui:
+    time.sleep(18)
+    adb('shell','input','tap',410,230)
+    snap('02')
+tap('【】')
+snap('pair')
+tap('GHI');tap('ABC');tap('MNO');tap('DEF')
+snap('t9')
+tap('hao')
+snap('pin')
+if 'd' in ui:tap('d')
+snap('letter')
+tap('空格')
+snap('chosen')
+tap('跳出')
+snap('out')
+tap('。')
+tap('表情')
+snap('emoji')
+tap('😃')
+snap('afterEmoji')
+tap('符号')
+snap('symbol')
+tap('返回')
+snap('back')
+tap('英文')
+snap('english')
+tap('q');tap('a');tap('@');tap('123')
+snap('number')
+tap('1');tap('0');tap('中文')
+snap('end')
