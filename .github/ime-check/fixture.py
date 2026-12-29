@@ -91,3 +91,39 @@ translator:
   spelling_hints: 32
   always_show_comments: true
 """)
+# Emit coordinates from the test surface. UiAutomator's default accessibility
+# window is the editor, which excludes input-method windows on API 34.
+f=root/'ime/keyboard/QiuBoard.kt'
+s=f.read_text().replace('    private fun activate(force: Boolean = false) {','''    private fun activate(force: Boolean = false) {
+        android.util.Log.i("TestSurface","activate usable=$usable retired=$retired catalog=" + (data!=null) + " schema=$schema visibility=$visibility")''')
+s=s.replace('    private fun buildBoard() {','''    private val dumpKeys = Runnable {
+        fun visit(v: View) {
+            if (v.visibility != VISIBLE) return
+            if (v is android.view.ViewGroup) {
+                for (i in 0 until v.childCount) visit(v.getChildAt(i))
+            } else if (v is TextView) {
+                val xy = android.graphics.Rect()
+                if (v.getGlobalVisibleRect(xy)) {
+                    val pos = IntArray(2)
+                    v.getLocationOnScreen(pos)
+                    android.util.Log.i("QKey",v.text.toString() + "|" + (pos[0]+v.width/2) + "|" + (pos[1]+v.height/2))
+                }
+            }
+        }
+        android.util.Log.i("QKey","begin")
+        visit(this)
+    }
+    private fun trace() {
+        removeCallbacks(dumpKeys)
+        postDelayed(dumpKeys,180L)
+    }
+    private fun buildBoard() {
+        trace()''')
+s=s.replace('    private fun top() {','    private fun top() {\n        trace()')
+s=s.replace('    private fun updateAction() {','    private fun updateAction() {\n        trace()')
+s=s.replace('                    val current = selectedSchemaId()', '''                    val current = selectedSchemaId()
+                    android.util.Log.i("TestSurface","engine " + current)''')
+s=s.replace('        val type = info.inputType', '''        android.util.Log.i("TestSurface","start " + info.inputType)
+        val type = info.inputType''')
+s=s.replace('}.getOrNull()', '}.onFailure { android.util.Log.e("TestSurface", "Catalog", it) }.getOrNull()')
+f.write_text(s)

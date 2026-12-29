@@ -17,6 +17,11 @@ def snap(tag):
             if s and x<r and y<b:ui[s]=((x+r)//2,(y+b)//2)
         if n.get('class')=='android.widget.EditText':
             print(tag,'Editor',n.get('text'),flush=True)
+    keys=adb('logcat','-d','-s','QKey:I','-v','raw').decode('utf-8','ignore')
+    for line in keys.rsplit('begin',1)[-1].splitlines():
+        if line.count('|')==2 and line.rsplit('|',1)[1].isdigit():
+            label,x,y=line.split('|')
+            ui[label]=(int(x),int(y))
     print(tag,list(ui)[-34:],flush=True)
 def tap(s):
     if s not in ui:raise RuntimeError('Missing '+s)
@@ -24,9 +29,15 @@ def tap(s):
     time.sleep(.24)
 snap('01')
 if '表情' not in ui:
-    time.sleep(18)
+    adb('shell','input','keyevent','BACK')\n    time.sleep(2)
     adb('shell','input','tap',410,230)
     snap('02')
+if '【】' not in ui:
+    adb('shell','am','force-stop','com.osfans.trime.qiuqiu.manual.v11')
+    adb('shell','am','start','-n','com.osfans.trime.qiuqiu.manual.v11/com.osfans.trime.TestField')
+    time.sleep(6)
+    adb('shell','input','tap',400,260)
+    snap('restart')
 tap('【】')
 snap('pair')
 tap('GHI');tap('ABC');tap('MNO');tap('DEF')
@@ -37,12 +48,12 @@ if 'd' in ui:tap('d')
 snap('letter')
 tap('空格')
 snap('chosen')
-tap('跳出')
+if '跳出' in ui:tap('跳出')
 snap('out')
 tap('。')
 tap('表情')
 snap('emoji')
-tap('😃')
+if '😃' in ui:tap('😃')\nelse:tap('返回')
 snap('afterEmoji')
 tap('符号')
 snap('symbol')

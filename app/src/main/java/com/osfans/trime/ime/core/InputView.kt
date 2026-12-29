@@ -299,6 +299,10 @@ class InputView(
         }
     }
 
+    fun refreshTouchProfile(info: EditorInfo) {
+        qiuBoard.start(info, restarting = false)
+    }
+
     fun updateEnterKeyLabel(info: EditorInfo) {
         enterKeyDisplay.updateLabelOnEditorInfo(info)
     }
