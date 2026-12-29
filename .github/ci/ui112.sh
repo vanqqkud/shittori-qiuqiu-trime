@@ -153,6 +153,9 @@ adb shell cmd statusbar collapse
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
 sleep 2
+adb shell wm size 1080x2400
+adb shell wm density 375
+sleep 3
 cd "$project"
 adb shell settings put global window_animation_scale 0
 adb shell settings put global transition_animation_scale 0
