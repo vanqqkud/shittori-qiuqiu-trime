@@ -127,7 +127,35 @@ internal class QiuBoard(
     private var actionKey: TextView? = null
     private var splitKey: TextView? = null
     private var lastRail = ""
-    private val schema get() = session.run { statusCached.schemaId == "rime_qiuqiu" }
+    private var schema = false
+    private var probe: Job? = null
+
+    // setNullInputType is queued on editor entry. Wait for it, then check the
+    // live Rime session. A session may still be starting after first deploy.
+    private fun checkSchema() {
+        val token = epoch
+        probe?.cancel()
+        probe = ime.lifecycleScope.launch {
+            for (pause in listOf(0L, 180L, 550L, 1600L)) {
+                if (pause != 0L) kotlinx.coroutines.delay(pause)
+                if (retired || !usable || token != epoch) break
+                var ready = false
+                ime.postRimeJob {
+                    val current = selectedSchemaId()
+                    if (current.isNotEmpty() && current != ".default") {
+                        withContext(Dispatchers.Main.immediate) {
+                            if (!retired && token == epoch) {
+                                ready = true
+                                schema = current == "rime_qiuqiu"
+                                activate()
+                            }
+                        }
+                    }
+                }.join()
+                if (ready) break
+            }
+        }
+    }
 
     init {
         visibility = GONE
@@ -181,7 +209,9 @@ internal class QiuBoard(
         words = emptyArray()
         selStart = info.initialSelStart
         selEnd = info.initialSelEnd
+        schema = usable && session.run { statusCached.schemaId == "rime_qiuqiu" }
         activate(true)
+        if (usable) checkSchema()
         if (usable && data == null && loadJob?.isActive != true) {
             loadJob = ime.lifecycleScope.launch {
                 val catalog = withContext(Dispatchers.IO) {
@@ -205,6 +235,7 @@ internal class QiuBoard(
     fun release() {
         retired = true
         epoch++
+        probe?.cancel()
         loadJob?.cancel()
     }
     private fun activate(force: Boolean = false) {
@@ -219,7 +250,17 @@ internal class QiuBoard(
         }
     }
     fun receive(message: RimeMessage<*>) {
-        if (message is RimeMessage.SchemaMessage || message is RimeMessage.StatusMessage) activate()
+        when (message) {
+            is RimeMessage.SchemaMessage -> {
+                schema = message.data.id == "rime_qiuqiu"
+                activate()
+            }
+            is RimeMessage.StatusMessage -> {
+                schema = message.data.schemaId == "rime_qiuqiu"
+                activate()
+            }
+            else -> Unit
+        }
         if (visibility != VISIBLE) return
         when (message) {
             is RimeMessage.BulkCandidatesMessage -> update(message.spelling, message.data.candidates, true)
@@ -247,9 +288,9 @@ internal class QiuBoard(
     fun selection(start: Int, end: Int) {
         selStart = start
         selEnd = end
-        if (visibility == VISIBLE && !composing) refreshJump()
+        if (visibility == VISIBLE && !composing && isShown) refreshJump()
     }
-    private fun next() = if (selStart != selEnd) "" else
+    private fun next() = if (!usable || retired || selStart != selEnd) "" else
         ime.currentInputConnection?.getTextAfterCursor(1, 0)?.toString().orEmpty()
     private fun refreshJump() {
         if (!usable || visibility != VISIBLE) return
@@ -340,7 +381,7 @@ internal class QiuBoard(
         setOnLongClickListener { b ->
             val repeat = object : Runnable {
                 override fun run() {
-                    if (b.isPressed && b.isShown && b.isAttachedToWindow) {
+                    if (b.isPressed && b.isShown && b.isAttachedToWindow && !retired) {
                         back()
                         b.postDelayed(this, 73L)
                     }

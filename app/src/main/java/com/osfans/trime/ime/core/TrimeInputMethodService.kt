@@ -314,10 +314,20 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
             is RimeMessage.DeployMessage -> {
                 if (it.data == RimeMessage.DeployMessage.State.Success) {
                     ThemeManager.selectTheme(ThemeManager.prefs.selectedTheme.getValue())
+                    // A session cannot be created during initial maintenance. The
+                    // editor may have opened before the deployment succeeded.
+                    refreshTouchProfile()
                 }
             }
             else -> {}
         }
+    }
+
+    private fun refreshTouchProfile() {
+        if (!isInputViewShown || !inputDeviceManager.useVirtualKeyboard) return
+        val target = inputView ?: return
+        val current = currentInputEditorInfo ?: return
+        target.refreshTouchProfile(current)
     }
 
     private fun replaceInputView(theme: Theme): InputView {
@@ -325,6 +335,7 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
         setInputView(newInputView)
         inputDeviceManager.setInputView(newInputView)
         inputView = newInputView
+        refreshTouchProfile()
         return newInputView
     }
 
