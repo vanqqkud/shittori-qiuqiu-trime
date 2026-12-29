@@ -22,9 +22,8 @@ object ThemeManager {
     }
 
     fun getAllThemes(): List<ThemeItem> {
-        val sharedThemes = ThemeFilesManager.listThemes(DataManager.sharedDataDir)
-        val userThemes = ThemeFilesManager.listThemes(DataManager.userDataDir)
-        return sharedThemes + userThemes
+        return ThemeFilesManager.listThemes(DataManager.userDataDir)
+            .filter { it.configId == "Rime_QiuQiu.trime" }
     }
 
     private lateinit var _activeTheme: Theme
@@ -77,20 +76,11 @@ object ThemeManager {
             return null
         }
         return try {
-            // Apply branding only in memory. Never rewrite the user's external theme.
-            val appId = com.osfans.trime.util.appContext.packageName
-            val local = file.readText()
-                .replace("option: com.osfans.trime.qiuqiu/", "option: $appId/")
-                .replace("option: \"com.osfans.trime.qiuqiu/", "option: \"$appId/")
-                .replace("option: com.osfans.trime.qiuqiu.auto.v1/", "option: $appId/")
-                .replace("同文組件", "球球设置")
-                .replace("同文主頁", "球球主页")
-                .replace("同文網址", "输入法名称")
-                .replace("label: 同文", "label: 球球")
-                .replace("label: \"同文\"", "label: \"球球\"")
-                .replace("commit: https://github.com/osfans/trime", "commit: 球球同文")
-                .replace("https://github.com/osfans/trime", "$appId/com.osfans.trime.ui.main.MainActivity")
-            val node = Yaml.parseToYamlNode(local)
+            // Also cover cached themes from earlier installations without rewriting user files.
+            val clean = com.osfans.trime.data.base.RootInstaller.adaptTheme(
+                file.readText(), com.osfans.trime.util.appContext.packageName,
+            )
+            val node = Yaml.parseToYamlNode(clean)
             val mapping = node.mapping
             if (mapping == null) {
                 Timber.w("Failed to load theme '$id': YAML root is not a mapping")
@@ -125,12 +115,10 @@ object ThemeManager {
     }
 
     private fun evaluateActiveTheme(): Theme {
-        val selectedThemeId = prefs.selectedTheme.getValue()
+        val selectedThemeId = "Rime_QiuQiu.trime"
         val resolvedTheme = getThemeById(selectedThemeId)
         val newTheme = resolvedTheme.theme
-        if (resolvedTheme.configId != selectedThemeId) {
-            prefs.selectedTheme.setValue(resolvedTheme.configId)
-        }
+        prefs.selectedTheme.setValue(selectedThemeId)
         KeyActionManager.resetCache()
         FontManager.resetCache(newTheme)
         ColorManager.switchTheme(newTheme)
@@ -143,14 +131,21 @@ object ThemeManager {
         ColorManager.init(configuration)
     }
 
+    internal fun verifyAutoTheme(): Boolean {
+        val id = "Rime_QiuQiu.trime"
+        if (loadThemeByIdOrNull(id) == null) return false
+        prefs.selectedTheme.setValue(id)
+        return true
+    }
+
     fun selectTheme(configId: String) {
-        val resolvedTheme = getThemeById(configId)
+        val resolvedTheme = getThemeById("Rime_QiuQiu.trime")
         val theme = resolvedTheme.theme
         KeyActionManager.resetCache()
         FontManager.resetCache(theme)
         ColorManager.switchTheme(theme)
         LiquidData.init(theme)
         activeTheme = theme
-        prefs.selectedTheme.setValue(resolvedTheme.configId)
+        prefs.selectedTheme.setValue("Rime_QiuQiu.trime")
     }
 }

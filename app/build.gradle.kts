@@ -22,11 +22,11 @@ android {
     buildToolsVersion = "36.0.0"
 
     defaultConfig {
-        applicationId = "com.osfans.trime"
+        applicationId = "com.osfans.trime.qiuqiu.v112"
         minSdk = 21
         targetSdk = 36
-        versionCode = 20261250
-        versionName = "1.1.0"
+        versionCode = 20261252
+        versionName = "1.1.2"
 
         multiDexEnabled = true
         buildConfigField("String", "BUILDER", "\"Qiuqiu\"")
@@ -49,8 +49,10 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = true
-            isShrinkResources = true
+            isMinifyEnabled = false
+            isDebuggable = false
+            isJniDebuggable = false
+            isShrinkResources = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
@@ -65,14 +67,14 @@ android {
                     }
                 }
 
-            resValue("string", "trime_app_name", "@string/app_name_release")
+            resValue("string", "trime_app_name", "球球同文v1.1.2")
         }
         debug {
-            applicationIdSuffix = ".qiuqiu.manual.v11"
+            applicationIdSuffix = ".debug"
             isDebuggable = false
             isJniDebuggable = false
 
-            resValue("string", "trime_app_name", "球球同文1.1.0")
+            resValue("string", "trime_app_name", "球球同文v1.1.2")
         }
         all {
             // remove META-INF/version-control-info.textproto

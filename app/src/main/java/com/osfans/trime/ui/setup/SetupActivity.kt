@@ -1,212 +1,178 @@
-/*
- * SPDX-FileCopyrightText: 2015 - 2026 Rime community
- * SPDX-License-Identifier: GPL-3.0-or-later
- */
-
+// SPDX-License-Identifier: GPL-3.0-or-later
 package com.osfans.trime.ui.setup
 
-import android.app.PendingIntent
-import android.content.Intent
+import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
-import android.view.View
+import android.view.Gravity
 import android.widget.Button
-import androidx.activity.enableEdgeToEdge
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.ScrollView
+import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AlertDialog
-import androidx.core.app.NotificationCompat
-import androidx.core.os.bundleOf
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.isGone
-import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
-import androidx.viewpager2.adapter.FragmentStateAdapter
-import androidx.viewpager2.widget.ViewPager2
-import com.osfans.trime.R
-import com.osfans.trime.data.sync.RimeDataSync
-import com.osfans.trime.databinding.ActivitySetupBinding
-import com.osfans.trime.ui.main.MainActivity
-import com.osfans.trime.ui.setup.SetupPage.Companion.firstUndonePage
-import com.osfans.trime.ui.setup.SetupPage.Companion.isLastPage
+import com.osfans.trime.core.IntegratedSetup
+import com.osfans.trime.data.sync.RootTree
 import com.osfans.trime.util.appContext
-import com.osfans.trime.util.createNotificationChannel
-import com.osfans.trime.util.startActivity
-import com.osfans.trime.util.toast
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import splitties.systemservices.notificationManager
 
 class SetupActivity : FragmentActivity() {
-    private lateinit var viewPager: ViewPager2
-
-    private lateinit var skipButton: Button
-    private lateinit var prevButton: Button
-    private lateinit var nextButton: Button
-
-    private val dataPathPicker =
-        registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-            if (uri == null) return@registerForActivityResult
-            lifecycleScope.launch {
-                runCatching {
-                    withContext(Dispatchers.IO) {
-                        RimeDataSync.persistTreeUri(this@SetupActivity, uri)
-                        RimeDataSync.importToLocal(this@SetupActivity).getOrThrow()
-                    }
-                    refreshCurrentFragment()
-                    toast(R.string.setup__data_path_imported)
-                    skipButton.visibility = View.VISIBLE
-                }.onFailure {
-                    withContext(Dispatchers.IO) {
-                        RimeDataSync.clearExternalTree(this@SetupActivity)
-                    }
-                    refreshCurrentFragment()
-                    toast(R.string.setup__data_path_import_failed)
-                }
-            }
-        }
-
-    fun launchDataPathPicker() {
-        dataPathPicker.launch(
-            android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:RimeQQ_110"),
-        )
-    }
-
-    fun refreshCurrentFragment() {
-        val fragment = supportFragmentManager.findFragmentByTag("f${viewPager.currentItem}")
-        (fragment as? SetupFragment)?.sync()
-    }
-
-    private fun completeSetup() {
-        startActivity<MainActivity>()
-        finish()
-    }
-
     companion object {
-        private var shown = false
-        private const val CHANNEL_ID = "setup"
-        private const val NOTIFY_ID = 87463
+        fun shouldShowUp() = !Activation.configured(appContext) ||
+            !IntegratedSetup.deployed() || !IntegratedSetup.linked()
+    }
 
-        fun shouldShowUp() = !shown && SetupPage.hasUndonePage()
+    private lateinit var activation: Activation
+    private var activating = false
+    private var resumed = false
+    private var picking = false
+    private var asked = false
+    private var retryWhenBack = false
+    private var job: Job? = null
+    private var timer: Job? = null
+    private var attempts = 0
+    private val folder = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        picking = false
+        val uri = result.data?.data
+        when {
+            result.resultCode != RESULT_OK || uri == null -> needFolder("请将可信的 RimeQQ 文件夹放到内部存储最外层。")
+            !RootTree.valid(uri) -> needFolder("选错了位置。请进手机存储下的 RimeQQ，避开 Download 和备份目录。")
+            else -> prepare(uri)
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
-        val binding = ActivitySetupBinding.inflate(layoutInflater)
-        ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, windowInsets ->
-            val sysBars = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars())
-            binding.root.setPadding(
-                sysBars.left,
-                sysBars.top,
-                sysBars.right,
-                sysBars.bottom,
-            )
-            windowInsets
-        }
-        setContentView(binding.root)
-        skipButton = binding.skipButton.apply {
-            text = getString(R.string.setup__skip)
-            setOnClickListener {
-                AlertDialog
-                    .Builder(this@SetupActivity)
-                    .setMessage(R.string.setup__skip_hint)
-                    .setPositiveButton(R.string.setup__skip_hint_yes) { _, _ ->
-                        completeSetup()
-                    }.setNegativeButton(R.string.setup__skip_hint_no, null)
-                    .show()
-            }
-        }
-        prevButton =
-            binding.prevButton.apply {
-                text = getString(R.string.setup__prev)
-                setOnClickListener { viewPager.currentItem -= 1 }
-            }
-        nextButton =
-            binding.nextButton.apply {
-                setOnClickListener {
-                    if (viewPager.currentItem != SetupPage.entries.size - 1) {
-                        viewPager.currentItem += 1
-                    } else {
-                        completeSetup()
-                    }
-                }
-            }
-        viewPager = binding.viewpager
-        viewPager.adapter = Adapter()
-        viewPager.registerOnPageChangeCallback(
-            object : ViewPager2.OnPageChangeCallback() {
-                override fun onPageSelected(position: Int) = updateButtons()
-            },
-        )
-        // Skip to undone page
-        firstUndonePage()?.let { viewPager.currentItem = it.ordinal }
-        updateButtons()
-        shown = true
-        createNotificationChannel(
-            CHANNEL_ID,
-            appContext.getString(R.string.setup_channel),
-        )
+        activation = Activation(this, savedInstanceState)
+        picking = savedInstanceState?.getBoolean("picking") ?: false
+        draw("正在检查内部存储下的 RimeQQ…仅选择可信的方案和脚本。")
     }
 
-    fun updateButtons() {
-        val allDone = !SetupPage.hasUndonePage()
-        val modeSetupDone = SetupPage.Mode.isDone()
-        val isFirstPage = viewPager.currentItem == 0
-        val isLastPage = viewPager.currentItem.isLastPage()
+    override fun onResume() {
+        super.onResume()
+        resumed = true
+        if (picking || job?.isActive == true) return
+        when {
+            activating -> activation.resume()
+            IntegratedSetup.linked() && IntegratedSetup.deployed() -> activate()
+            IntegratedSetup.linked() && (!asked || retryWhenBack) -> prepare(null)
+            !asked -> choose()
+        }
+    }
 
-        viewPager.isUserInputEnabled = modeSetupDone
+    private fun choose() {
+        if (picking) return
+        asked = true
+        picking = true
+        timer?.cancel()
+        try {
+            folder.launch(RootTree.picker())
+        } catch (_: Exception) {
+            picking = false
+            needFolder("无法打开系统文件选择器，请确认系统「文件」应用已启用。")
+        }
+    }
 
-        prevButton.isGone = isFirstPage
-        skipButton.isGone = !modeSetupDone || allDone
-        nextButton.text = getString(if (isLastPage) R.string.done else R.string.setup__next)
-        nextButton.isGone = isLastPage && !allDone
-        nextButton.isEnabled = modeSetupDone
+    private fun needFolder(reason: String) {
+        asked = true
+        draw(reason + "\n\n打开 RimeQQ 后，点「使用此文件夹」并允许访问。", "打开 RimeQQ") { choose() }
+    }
+
+    private fun prepare(uri: Uri?) {
+        asked = true
+        retryWhenBack = false
+        timer?.cancel()
+        draw("正在读取配置……")
+        val work = IntegratedSetup.begin(uri)
+        job = lifecycleScope.launch {
+            val slow = launch {
+                delay(15_000L)
+                draw("正在等待词库编译和首次同步完成。\n应用会自动重试，无需手动点部署。")
+            }
+            val result = try { work.await() } finally { slow.cancel() }
+            when (result) {
+                IntegratedSetup.Result.Done -> {
+                    if (!com.osfans.trime.data.prefs.AppPrefs.defaultInstance().profile.lastBackgroundSyncStatus.getValue()) {
+                        android.widget.Toast.makeText(this@SetupActivity,
+                            "键盘已就绪，首次词库同步未完成，稍后会自动重试。", android.widget.Toast.LENGTH_LONG).show()
+                    }
+                    activate()
+                }
+                is IntegratedSetup.Result.Missing -> {
+                    retryWhenBack = true
+                    draw(result.help + "\n\n复制完成后回到这里，会自动检查。", "重新检查") {
+                        attempts = 0
+                        prepare(null)
+                    }
+                    if (++attempts <= 12) timer = lifecycleScope.launch {
+                        delay(5_000L)
+                        if (resumed && retryWhenBack) prepare(null)
+                    }
+                }
+                is IntegratedSetup.Result.Failed -> draw(result.help, "重试") {
+                    if (IntegratedSetup.linked()) prepare(null) else choose()
+                }
+            }
+        }
+    }
+
+    private fun activate() {
+        activating = true
+        draw("请勾选「球球同文v1.1.2」旁的方框或开关，确认启用后返回。")
+        if (resumed) activation.resume()
+    }
+
+    private fun draw(message: String, button: String? = null, click: (() -> Unit)? = null) {
+        val pad = (resources.displayMetrics.density * 24).toInt()
+        val page = ScrollView(this).apply {
+            setBackgroundColor(Color.rgb(249, 251, 255))
+            isFillViewport = true
+        }
+        val body = LinearLayout(this).apply {
+            gravity = Gravity.CENTER
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, 3 * pad, pad, 3 * pad)
+        }
+        fun line(value: String, size: Float, color: Int) {
+            body.addView(TextView(this).apply {
+                text = value
+                textSize = size
+                gravity = Gravity.CENTER
+                setTextColor(color)
+                setPadding(0, 0, 0, pad)
+            })
+        }
+        line("球球同文v1.1.2", 24f, Color.rgb(18, 36, 78))
+        line("内部存储 / RimeQQ", 17f, Color.rgb(29, 75, 145))
+        line(message, 16f, Color.rgb(45, 58, 81))
+        if (button == null) body.addView(ProgressBar(this)) else {
+            body.addView(Button(this).apply {
+                text = button
+                setOnClickListener { click?.invoke() }
+            })
+        }
+        page.addView(body)
+        setContentView(page)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (!hasFocus) return
-        for (fragment in supportFragmentManager.fragments) {
-            if (fragment.isVisible) (fragment as? SetupFragment)?.sync()
-        }
-        updateButtons()
+        if (activating && hasFocus) activation.wake()
     }
-
     override fun onPause() {
-        if (SetupPage.hasUndonePage()) {
-            NotificationCompat
-                .Builder(this, CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_qiuqiu_notification)
-                .setContentTitle(getText(R.string.trime_app_name))
-                .setContentText(getText(R.string.setup__notify_hint))
-                .setPriority(NotificationCompat.PRIORITY_HIGH)
-                .setContentIntent(
-                    PendingIntent.getActivity(
-                        this,
-                        0,
-                        Intent(this, javaClass),
-                        PendingIntent.FLAG_IMMUTABLE,
-                    ),
-                ).setAutoCancel(true)
-                .build()
-                .let { notificationManager.notify(NOTIFY_ID, it) }
-        }
+        resumed = false
+        activation.pause()
         super.onPause()
     }
-
-    override fun onResume() {
-        notificationManager.cancel(NOTIFY_ID)
-        super.onResume()
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putBoolean("picking", picking)
+        activation.save(outState)
+        super.onSaveInstanceState(outState)
     }
-
-    private inner class Adapter : FragmentStateAdapter(this) {
-        override fun getItemCount(): Int = SetupPage.entries.size
-
-        override fun createFragment(position: Int): Fragment = SetupFragment().apply {
-            arguments = bundleOf("page" to SetupPage.entries[position])
-        }
-    }
+    fun updateButtons() = activation.wake()
+    fun refreshCurrentFragment() = activation.wake()
 }

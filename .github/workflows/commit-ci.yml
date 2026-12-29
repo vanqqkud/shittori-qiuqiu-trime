@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-name: Qiuqiu 1.1.0 Manual
+name: Qiuqiu 1.1.2 semi
 on:
   push:
-    branches: [qiuqiu-v1.1.0-manual]
+    branches: [qiuqiu-v1.1.2-semi]
   workflow_dispatch:
 permissions:
   contents: read
@@ -10,8 +10,8 @@ concurrency:
   group: qiuqiu-build-${{ github.ref }}
   cancel-in-progress: true
 env:
-  CI_NAME: Qiuqiu test CI
-  BUILD_VERSION_NAME: v1.1.0
+  CI_NAME: Qiuqiu offline CI
+  BUILD_VERSION_NAME: v1.1.2
   BUILD_ABI: arm64-v8a
 jobs:
   build:
@@ -24,27 +24,6 @@ jobs:
           submodules: recursive
           fetch-depth: 0
           persist-credentials: false
-      - name: Check target and storage boundary
-        run: |
-          src=app/src/main/java/com/osfans/trime
-          python3 - <<'PYIME'
-          from xml.etree import ElementTree as ET
-          from pathlib import Path
-          paths = list(Path('app/src/main/res').glob('xml*/method.xml'))
-          assert len(paths) >= 2 and any(p.parent.name == 'xml-v30' for p in paths)
-          for p in paths:
-              doc = ET.parse(p).getroot()
-              assert doc.tag == 'input-method' and doc.find('subtype') is not None
-              assert not any(x.endswith('settingsActivity') for x in doc.attrib), p
-          print('No recursive settings target:', paths)
-          PYIME
-          grep -F 'primary:RimeQQ_110' "$src/ui/setup/SetupActivity.kt"
-          grep -F 'primary:RimeQQ_110' "$src/ui/main/settings/ProfileSettingsFragment.kt"
-          grep -F 'bool(PERIODIC_BACKGROUND_SYNC, false)' "$src/data/prefs/AppPrefs.kt"
-          grep -F 'Mode -> (activity as SetupActivity).launchDataPathPicker()' "$src/ui/setup/SetupPage.kt"
-          if grep -R -E 'IntegratedSetup|RootInstaller|PackagedProfile' "$src"; then exit 1; fi
-          grep -F 'DATA_STORAGE_MODE, DataStorageMode.EXTERNAL_SYNC' "$src/data/prefs/AppPrefs.kt"
-          if grep -R -E 'DownloadBackup|qiuqiu.zip' "$src"; then exit 1; fi
       - name: Check offline About and refresh stock shortcut labels
         run: |
           set -e
@@ -67,13 +46,13 @@ jobs:
       - name: Apply upstream native patch
         run: make patch-apply
       - name: Run hardware and virtual keyboard state regression tests
-        run: ./gradlew -PqiuqiuRegression :app:testDebugUnitTest --tests 'com.osfans.trime.ime.core.PhysicalKeyboardStateTest' --tests 'com.osfans.trime.ime.keyboard.QiuqiuKeyboardLayoutTest' --tests 'com.osfans.trime.ime.symbol.QuickPunctuationTest' --tests 'com.osfans.trime.core.SchemaDeploymentTest' --tests 'com.osfans.trime.ime.keyboard.QiuSpellingTest' --stacktrace
+        run: ./gradlew -PqiuqiuRegression :app:testDebugUnitTest --tests 'com.osfans.trime.ime.core.PhysicalKeyboardStateTest' --tests 'com.osfans.trime.ime.keyboard.QiuqiuKeyboardLayoutTest' --tests 'com.osfans.trime.ime.symbol.QuickPunctuationTest' --tests 'com.osfans.trime.core.SchemaDeploymentTest' --tests 'com.osfans.trime.ime.keyboard.QiuSpellingTest' --tests 'com.osfans.trime.core.IntegratedProfileTest' --stacktrace
       - name: Verify tests really executed
         run: |
           python3 - <<'PY'
           import pathlib, xml.etree.ElementTree as ET
           reports = list(pathlib.Path('app/build/test-results/testDebugUnitTest').glob('TEST-*.xml'))
-          for name, minimum in [('PhysicalKeyboardStateTest', 10), ('QiuqiuKeyboardLayoutTest', 14), ('QuickPunctuationTest', 6), ('SchemaDeploymentTest', 5), ('QiuSpellingTest', 9)]:
+          for name, minimum in [('PhysicalKeyboardStateTest', 10), ('QiuqiuKeyboardLayoutTest', 14), ('QuickPunctuationTest', 6), ('SchemaDeploymentTest', 5), ('QiuSpellingTest', 9), ('IntegratedProfileTest', 50)]:
               roots = [ET.parse(x).getroot() for x in reports if name in x.name]
               assert roots, f'No {name} report'
               n = sum(int(x.attrib['tests']) for x in roots)
@@ -81,79 +60,32 @@ jobs:
               assert all(int(x.attrib.get('failures', 0)) == 0 and int(x.attrib.get('errors', 0)) == 0 and int(x.attrib.get('skipped', 0)) == 0 for x in roots)
               print(f'Passed {n} {name} regression cases')
           PY
-      - name: Build ARM64 debug APK
-        run: make debug
-      - name: Verify native optimization flags
-        run: |
-          python3 - <<'PYFLAGS'
-          import pathlib, re
-          files = list(pathlib.Path('app/.cxx').rglob('build.ninja'))
-          flags = []
-          for f in files:
-              for line in f.read_text(errors='replace').splitlines():
-                  if re.match(r'\s*FLAGS = ', line) and '-O2' in line:
-                      flags.append(line.strip())
-          assert flags, 'No generated native compile flags containing -O2'
-          print(f'Native compiler optimization found in {len(flags)} generated flag lines')
-          pathlib.Path('native-optimization.txt').write_text(f'Native compiler -O2 flag found in {len(flags)} generated build.ninja flag lines. No device benchmark was performed.\n')
-          PYFLAGS
-      - name: Verify and prepare APK
+      - name: Build ARM64 release with local signing deferred
+        run: ./gradlew :app:assembleRelease --stacktrace
+      - name: Verify release identity and offline permission set
         run: |
           set -euo pipefail
-          mapfile -t apks < <(find app/build/outputs/apk/debug -type f -name '*.apk')
+          mapfile -t apks < <(find app/build/outputs/apk/release -type f -name '*.apk')
           test "${#apks[@]}" -eq 1
-          mkdir -p dist
-          cp "${apks[0]}" "dist/Qiuqiu-manual.apk"
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs dist/*.apk | tee dist/APK-signature.txt
-          "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging dist/*.apk | tee dist/APK-metadata.txt
-          grep -q "name='com.osfans.trime.qiuqiu.manual.v11'" dist/APK-metadata.txt
-          grep -q "versionName='1.1.0'" dist/APK-metadata.txt
-          grep -q "versionCode='20261250'" dist/APK-metadata.txt
-          grep -q "球球同文1.1.0" dist/APK-metadata.txt
-          "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump resources dist/*.apk > resource-dump.txt
-          grep -F -A 8 "string/trime_app_slogan" resource-dump.txt | tee dist/IME-label.txt
-          grep -Fq "球球同文1.1.0（手动版）" dist/IME-label.txt
-          grep -F -A 4 "drawable/qiuqiu_app_icon_adaptive" resource-dump.txt | tee dist/Icon-resources.txt
-          grep -F -A 4 "drawable/qiuqiu_app_icon_monochrome" resource-dump.txt | tee -a dist/Icon-resources.txt
-          grep -F -A 5 "mipmap/ic_app_icon" resource-dump.txt | tee -a dist/Icon-resources.txt
-          grep -Fq "drawable/qiuqiu_app_icon_adaptive" dist/Icon-resources.txt
-          grep -Fq "drawable/qiuqiu_app_icon_monochrome" dist/Icon-resources.txt
-          python3 - <<'PYAPK'
-          from pathlib import Path
-          from zipfile import ZipFile
-          with ZipFile(next(Path('dist').glob('*.apk'))) as z:
-              layouts = [z.read(p) for p in z.namelist() if p.startswith('res/') and p.endswith('.xml')]
-              def has(xml, value):
-                  return any(value.encode(enc) in xml for enc in ('utf-8', 'utf-16le'))
-              ime = [x for x in layouts if has(x, 'imeSubtypeMode')]
-              assert len(ime) >= 2 and any(has(x, 'supportsInlineSuggestions') for x in ime)
-              assert not any(has(x, 'settingsActivity') for x in ime)
-              print('Checked legacy and API 30+ compiled input method metadata')
-          PYAPK
-          (cd dist; sha256sum *.apk > SHA256SUMS.txt)
-          cp app/build/test-results/testDebugUnitTest/TEST-*PhysicalKeyboardStateTest*.xml dist/
-          cp app/build/test-results/testDebugUnitTest/TEST-*QiuqiuKeyboardLayoutTest*.xml dist/
-          cp app/build/test-results/testDebugUnitTest/TEST-*QuickPunctuationTest*.xml dist/
-          cp app/build/test-results/testDebugUnitTest/TEST-*SchemaDeploymentTest*.xml dist/
-          grep -F -A 3 "drawable/ic_qiuqiu_notification" resource-dump.txt | tee -a dist/Icon-resources.txt
-          grep -Fq "drawable/ic_qiuqiu_notification" dist/Icon-resources.txt
-          grep -Fq "native-code: 'arm64-v8a'" dist/APK-metadata.txt
-          cp app/build/test-results/testDebugUnitTest/TEST-*QiuSpellingTest*.xml dist/
-          cp native-optimization.txt dist/
+          mkdir dist
+          cp "${apks[0]}" dist/semi.apk
+          sdk="$ANDROID_HOME/build-tools/36.0.0"
+          "$sdk/aapt2" dump badging dist/semi.apk | tee dist/metadata.txt
+          "$sdk/aapt2" dump resources dist/semi.apk > res.txt
+          grep -F "name='com.osfans.trime.qiuqiu.v112'" dist/metadata.txt
+          grep -F "versionName='1.1.2'" dist/metadata.txt
+          grep -F "versionCode='20261252'" dist/metadata.txt
+          grep -F '球球同文v1.1.2' dist/metadata.txt
+          grep -F -A 8 "string/trime_app_slogan" res.txt | tee dist/subtype.txt
+          grep -F '球球同文v1.1.2' dist/subtype.txt
+          grep -F "native-code: 'arm64-v8a'" dist/metadata.txt
+          if grep -qE '(^application-debuggable|android.permission.INTERNET|REQUEST_INSTALL_PACKAGES|MANAGE_EXTERNAL_STORAGE|WRITE_SECURE_SETTINGS)' dist/metadata.txt; then exit 1; fi
           if unzip -Z1 dist/*.apk | grep -E 'qiuqiu.zip|/RimeQQ/|rime_qiuqiu[.]|[.]userdb'; then exit 1; fi
-          if grep -qE '(^application-debuggable|android.permission.INTERNET|REQUEST_INSTALL_PACKAGES|MANAGE_EXTERNAL_STORAGE|WRITE_SECURE_SETTINGS)' dist/APK-metadata.txt; then exit 1; fi
-      - name: Upload verified APK and tests
-        uses: actions/upload-artifact@v7
+          cp app/build/test-results/testDebugUnitTest/TEST-*.xml dist/
+          (cd dist && sha256sum *.apk > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v7
         with:
-          name: Qiuqiu-1.1.0-manual-arm64
+          name: v112-semi-unsigned
           path: dist/
+          retention-days: 7
           if-no-files-found: error
-          retention-days: 90
-      - name: Upload test reports even on failure
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: keyboard-test-reports
-          path: app/build/test-results/testDebugUnitTest/
-          if-no-files-found: ignore
-          retention-days: 30

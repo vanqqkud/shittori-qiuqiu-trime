@@ -66,6 +66,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
         <activity
             android:name=".ui.setup.SetupActivity"
             android:launchMode="singleTop"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:excludeFromRecents="true"
             android:exported="false" />
 
         <activity

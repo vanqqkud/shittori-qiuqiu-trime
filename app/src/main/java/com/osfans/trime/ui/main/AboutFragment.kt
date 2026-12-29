@@ -41,7 +41,7 @@ class AboutFragment : Fragment() {
             setPadding(0, dp(16), 0, dp(4))
         })
         column.addView(TextView(ctx).apply {
-            text = BuildConfig.VERSION_NAME + "  ·  手动版"
+            text = "v" + BuildConfig.VERSION_NAME + "半自动部署版"
             textSize = 16f
             gravity = Gravity.CENTER
         })
