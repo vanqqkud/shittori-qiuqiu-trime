@@ -17,9 +17,9 @@ def snap(tag):
             if s and x<r and y<b:ui[s]=((x+r)//2,(y+b)//2)
         if n.get('class')=='android.widget.EditText':
             print(tag,'Editor',n.get('text'),flush=True)
-    keys=adb('logcat','-d','-s','QKey:I','-v','raw').decode('utf-8','ignore')
+    keys=adb('logcat','-d','-v','raw','-s','QKey:I').decode('utf-8','ignore')
     for line in keys.rsplit('begin',1)[-1].splitlines():
-        if line.count('|')==2 and line.rsplit('|',1)[1].isdigit():
+        if line.count('|')==2 and line.split('|')[1].isdigit() and line.rsplit('|',1)[1].isdigit():
             label,x,y=line.split('|')
             ui[label]=(int(x),int(y))
     print(tag,list(ui)[-34:],flush=True)

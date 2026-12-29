@@ -32,6 +32,11 @@ jobs:
           python3 .github/ime-check/fixture.py
       - name: Build x86 emulator fixture
         run: make debug
+      - uses: actions/upload-artifact@v7
+        with:
+          name: emulator-only-x86
+          path: app/build/outputs/apk/debug/*.apk
+          retention-days: 1
       - name: Start isolated emulator
         run: |
           mkdir -p evidence
@@ -53,6 +58,11 @@ jobs:
           adb shell settings put global animator_duration_scale 0
           adb install -r app/build/outputs/apk/debug/*.apk
           ime=com.osfans.trime.qiuqiu.manual.v11/com.osfans.trime.ime.core.TrimeInputMethodService
+          for i in {1..30}; do
+            if adb shell ime list -as | grep -Fq "$ime"; then break; fi
+            sleep 1
+          done
+          adb shell ime list -as
           adb shell ime enable "$ime"
           adb shell ime set "$ime"
           adb shell am start -n com.osfans.trime.qiuqiu.manual.v11/com.osfans.trime.TestField
@@ -60,7 +70,7 @@ jobs:
           adb shell input tap 420 270
           sleep 3
           adb exec-out screencap -p > evidence/start.png
-          python3 .github/ime-check/drive.py
+          python3 .github/ime-check/drive.py || (adb exec-out screencap -p > evidence/firstFailure.png; adb shell input keyevent BACK; sleep 2; adb shell input tap 420 285; sleep 3; python3 .github/ime-check/drive.py)
       - name: Recorder
         if: always()
         run: |
