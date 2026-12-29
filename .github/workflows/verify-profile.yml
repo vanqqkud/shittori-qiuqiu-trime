@@ -1,0 +1,33 @@
+name: Offline installation checks for Qiuqiu
+on:
+  push:
+    branches: [qiuqiu-v1.1.2-install-check]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  local-fixtures:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Compile the two actual profile installers without any dictionaries
+        run: |
+          set -e
+          src=app/src/main/java/com/osfans/trime/data/base
+          mkdir -p adapter out
+          git show f998c4b271a5f0d4846f07f8a60954236af11603:$src/RootInstaller.java >adapter/RootInstaller.java
+          javac --release 11 -encoding UTF-8 -d out/semi adapter/RootInstaller.java .github/ci/CheckExternal.java
+          javac --release 11 -encoding UTF-8 -d out/full $src/RootInstaller.java $src/PackagedProfile.java .github/ci/CheckBundle.java
+          sha256sum adapter/RootInstaller.java "$src/RootInstaller.java" "$src/PackagedProfile.java" >out/source.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: local-qa
+          path: out/
+          retention-days: 3
