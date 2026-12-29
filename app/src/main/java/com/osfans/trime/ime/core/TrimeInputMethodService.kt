@@ -95,6 +95,10 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
     // this covers magnetic/USB keyboards, disconnects and switched-off keyboards
     // without Bluetooth, accessibility or network permissions.
     private val physicalKeyboardState = PhysicalKeyboardState()
+    // A text field can open while the first dictionary is still being built.
+    // Delay only the initial view, never block the service's main thread.
+    private var themeReady = false
+    private var initialViewRequested = false
     private var hardwareInputManager: InputManager? = null
     private val physicalKeyboardListener = object : InputManager.InputDeviceListener {
         override fun onInputDeviceAdded(deviceId: Int) = refreshPhysicalKeyboardState()
@@ -121,13 +125,13 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
     @Keep
     private val recreateInputViewListener =
         PreferenceDelegate.OnChangeListener<Any> { _, _ ->
-            replaceInputView(ThemeManager.activeTheme)
+            if (themeReady) replaceInputView(ThemeManager.activeTheme)
         }
 
     @Keep
     private val recreateCandidatesViewListener =
         PreferenceDelegateProvider.OnChangeListener {
-            replaceCandidateView(ThemeManager.activeTheme)
+            if (themeReady) replaceCandidateView(ThemeManager.activeTheme)
         }
 
     @Keep
@@ -216,6 +220,7 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
     override fun onCreate() {
         rime = RimeDaemon.createSession(javaClass.name)
         lifecycleScope.launch {
+            com.osfans.trime.core.IntegratedSetup.awaitPending()
             jobs.consumeEach { it.join() }
         }
         lifecycleScope.launch {
@@ -229,10 +234,19 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
         prefs.candidates.registerOnChangeListener(recreateCandidatesViewListener)
         // ensure theme and color managers are initialized after rime is ready
         lifecycleScope.launch {
+            com.osfans.trime.core.IntegratedSetup.awaitPending()
             rime.runOnReady {
                 ThemeManager.init(resources.configuration)
                 ThemeManager.addOnChangedListener(onThemeChangeListener)
                 ColorManager.addOnChangedListener(onColorChangeListener)
+                themeReady = true
+                if (initialViewRequested) {
+                    initialViewRequested = false
+                    replaceInputViews(ThemeManager.activeTheme)
+                    if (inputDeviceManager.useVirtualKeyboard && isInputViewShown) {
+                        currentInputEditorInfo?.let { info -> inputView?.startInput(info, restarting = false) }
+                    }
+                }
             }
         }
         InputFeedbackManager.init(this)
@@ -312,10 +326,8 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
                     }
                 }
             is RimeMessage.DeployMessage -> {
-                if (it.data == RimeMessage.DeployMessage.State.Success) {
+                if (themeReady && it.data == RimeMessage.DeployMessage.State.Success) {
                     ThemeManager.selectTheme(ThemeManager.prefs.selectedTheme.getValue())
-                    // A session cannot be created during initial maintenance. The
-                    // editor may have opened before the deployment succeeded.
                     refreshTouchProfile()
                 }
             }
@@ -552,6 +564,20 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
 
     override fun onCreateInputView(): View? {
         Timber.d("onCreateInputView")
+        if (!themeReady) {
+            initialViewRequested = true
+            if (!com.osfans.trime.core.IntegratedSetup.deployed()) {
+                return android.widget.Button(this).apply {
+                    text = "正在准备词库，点此查看进度"
+                    setOnClickListener {
+                        startActivity(android.content.Intent(this@TrimeInputMethodService,
+                            com.osfans.trime.ui.main.MainActivity::class.java)
+                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }
+                }
+            }
+            return null
+        }
         replaceInputViews(ThemeManager.activeTheme)
         // We will call `setInputView` by ourselves. This is fine.
         return null

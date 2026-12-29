@@ -28,13 +28,6 @@ object DataManager {
 
     private const val DATA_CHECKSUMS_NAME = "checksums.json"
 
-    private const val SCHEMA_LIST_CUSTOM_PATCH = """
-      patch:
-        schema_list:
-          - schema: luna_pinyin
-          - schema: luna_pinyin_simp
-    """
-
     private val lock = ReentrantLock()
 
     private val json by lazy { Json }
@@ -59,7 +52,7 @@ object DataManager {
     val sharedDataDir = File(appContext.getExternalFilesDir(null), "shared").also { it.mkdirs() }
 
     private val runtimeUserDataDir =
-        File(appContext.getExternalFilesDir(null), "rime").also { it.mkdirs() }
+        File(appContext.getExternalFilesDir(null), "RimeQQ").also { it.mkdirs() }
 
     /** App-scoped path used by Rime at runtime. */
     val userDataDir get() = runtimeUserDataDir
@@ -86,6 +79,8 @@ object DataManager {
 
     fun sync() = lock.withLock {
         val oldChecksumsFile = File(dataDir, DATA_CHECKSUMS_NAME)
+        // Internal checksums can survive on a device that removed all external files.
+        if (sharedDataDir.listFiles()?.isEmpty() == true) oldChecksumsFile.delete()
         val oldChecksums =
             oldChecksumsFile
                 .runCatching { deserializeDataChecksums(bufferedReader().use { it.readText() }) }
@@ -109,13 +104,6 @@ object DataManager {
         }
 
         ResourceUtils.copyFile(DATA_CHECKSUMS_NAME, dataDir.resolve(DATA_CHECKSUMS_NAME).absolutePath)
-
-        val custom = userDataDir.resolve(DEFAULT_CUSTOM_FILE_NAME)
-        if (!custom.exists()) {
-            if (custom.createNewFile()) {
-                custom.writeText(SCHEMA_LIST_CUSTOM_PATCH.trimIndent())
-            }
-        }
 
         Timber.d("Synced!")
     }

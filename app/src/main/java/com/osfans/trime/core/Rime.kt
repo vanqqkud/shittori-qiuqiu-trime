@@ -7,9 +7,9 @@ package com.osfans.trime.core
 
 import com.osfans.trime.BuildConfig
 import com.osfans.trime.data.base.DataManager
+import com.osfans.trime.data.base.WordBackup
 import com.osfans.trime.data.opencc.OpenCCDictManager
 import com.osfans.trime.data.prefs.AppPrefs
-import com.osfans.trime.data.sync.ExternalSyncFallback
 import com.osfans.trime.data.sync.RimeDataSync
 import com.osfans.trime.ime.core.InlinePreeditMode
 import com.osfans.trime.util.appContext
@@ -109,19 +109,9 @@ class Rime :
     )
 
     private suspend fun deployLocked(skipImport: Boolean) {
-        if (RimeDataSync.usesExternalSync()) {
-            if (!RimeDataSync.hasExternalAccess(appContext)) {
-                ExternalSyncFallback.fallbackToAppStorage(appContext)
-            }
-        }
-        if (RimeDataSync.usesExternalSync() && !skipImport) {
-            val importResult =
-                RimeDataSync.importToLocal(appContext, keepNotificationUntilDeploySuccess = true)
-            if (importResult.isFailure) {
-                ExternalSyncFallback.fallbackToAppStorage(appContext, importResult.exceptionOrNull())
-            } else {
-                Timber.i("Import finished: ${importResult.getOrNull()}")
-            }
+        if (!skipImport && RimeDataSync.usesExternalSync() && IntegratedSetup.linked()) {
+            val result = RimeDataSync.importToLocal(appContext, keepNotificationUntilDeploySuccess = true)
+            if (result.isFailure) Timber.w("Cannot refresh snapshots, keeping local state")
         }
         val deployFinished = CompletableDeferred<Boolean>()
         val deployHandler: (RimeMessage<*>) -> Unit = { message ->
@@ -160,16 +150,29 @@ class Rime :
         startRime(false)
     }
 
-    override suspend fun syncUserData(): Boolean = RimeMaintenanceMutex.withLock {
-        // Keep the local user data dir a fresh copy of the external tree before
-        // syncing. The first sync also migrates the user databases (imported
-        // once, never synced afterwards, see UserDbMigration); every subsequent
-        // sync imports incrementally (SyncIndex) before the rime maintenance
-        // runs. The import progress notification is suppressed so syncing does
-        // not show a deploy notification.
+    override suspend fun mergeLearningBackup(prepared: java.io.File): Boolean =
+        RimeMaintenanceMutex.withLock {
+            withContext(Dispatchers.IO) {
+                val staged = WordBackup.stage(DataManager.userDataDir, prepared)
+                try {
+                    syncLocked() && WordBackup.hasMergedSample(appContext.noBackupFilesDir, prepared)
+                } finally {
+                    staged.delete()
+                    staged.parentFile?.delete()
+                }
+            }
+        }
+
+    override suspend fun syncUserData(): Boolean = RimeMaintenanceMutex.withLock { syncLocked() }
+
+    private suspend fun syncLocked(): Boolean {
+        // Only text learning snapshots are merged here. Scripts never change during typing.
         if (RimeDataSync.usesExternalSync() && RimeDataSync.hasExternalAccess(appContext)) {
-            RimeDataSync.importToLocal(appContext, showProgress = false)
+            val imported = RimeDataSync.importToLocal(appContext, showProgress = false)
                 .onFailure { Timber.e(it, "Failed to import before user-data sync") }
+                .getOrNull()
+                ?: return false
+            if (imported.failed > 0) return false
         }
         // RimeSyncUserData schedules maintenance asynchronously and returns once the
         // worker is started. Wait for DeployMessage so callers (e.g. export) only
@@ -200,13 +203,17 @@ class Rime :
             } finally {
                 unregisterRimeMessageHandler(syncHandler)
             }
-        if (!syncOk) return@withLock false
-        if (!RimeDataSync.usesExternalSync()) return@withLock true
-        if (!RimeDataSync.hasExternalAccess(appContext)) {
-            Timber.w("Export skipped: no data path selected")
-            return@withLock false
+        if (!syncOk) return false
+        return withContext(Dispatchers.IO) {
+            try {
+                com.osfans.trime.data.base.LearnedWords.afterSync(
+                    DataManager.userDataDir, appContext.noBackupFilesDir,
+                )
+            } catch (_: java.io.IOException) {
+                Timber.w("Local learning snapshot not updated")
+                false
+            }
         }
-        RimeDataSync.exportToExternal(appContext).isSuccess
     }
 
     override suspend fun processKey(
@@ -259,11 +266,11 @@ class Rime :
         emitResponse()
     }
 
-    override suspend fun availableSchemata(): Array<SchemaItem> = withRimeContext { getAvailableRimeSchemaList() }
+    override suspend fun availableSchemata(): Array<SchemaItem> = withRimeContext { getAvailableRimeSchemaList().filter { it.id == "rime_qiuqiu" }.toTypedArray() }
 
     override suspend fun enabledSchemata(): Array<SchemaItem> = withRimeContext { getSelectedRimeSchemaList() }
 
-    override suspend fun setEnabledSchemata(schemaIds: Array<String>) = withRimeContext { selectRimeSchemas(schemaIds) }
+    override suspend fun setEnabledSchemata(schemaIds: Array<String>) = withRimeContext { schemaIds.contentEquals(arrayOf("rime_qiuqiu")) && selectRimeSchemas(schemaIds) }
 
     override suspend fun selectedSchemata(): Array<SchemaItem> = withRimeContext { getRimeSchemaList() }
 
@@ -339,7 +346,8 @@ class Rime :
             fullCheck: $fullCheck
             """.trimIndent(),
         )
-        startupRime(sharedDataDir, userDataDir, BuildConfig.BUILD_VERSION_NAME, fullCheck)
+        val initial = !IntegratedSetup.hasIndex()
+        startupRime(sharedDataDir, userDataDir, BuildConfig.BUILD_VERSION_NAME, fullCheck || initial)
     }
 
     private fun processKeyInner(value: Int, modifiers: Int, isVirtual: Boolean): Boolean {
@@ -472,10 +480,8 @@ class Rime :
     }
 
     fun startup() {
-        if (!RimeDataSync.isStorageAvailable(appContext)) {
-            Timber.w("Skip starting rime: storage not available!")
-            return
-        }
+        // Settings can enable an IME before its first open. Do not create a default profile.
+        if (!RimeDataSync.isRuntimeReady() || !IntegratedSetup.canStart()) return
         if (lifecycle.currentState != RimeLifecycle.State.STOPPED) {
             Timber.w("Skip starting rime: not at stopped state!")
             return

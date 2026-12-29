@@ -55,7 +55,7 @@ class Rime {
     rime->setup(&trime_traits);
     rime->initialize(&trime_traits);
     rime->set_notification_handler(notificationHandler, GlobalRef->jvm);
-    rime->start_maintenance(fullCheck);
+    if (rime->start_maintenance(fullCheck)) rime->join_maintenance_thread();
   }
 
   bool deploySchema(std::string_view schemaFile) {
@@ -215,7 +215,9 @@ class Rime {
 
   bool sync() {
     session_.reset();
-    return rime->sync_user_data();
+    const bool started = rime->sync_user_data();
+    if (started) rime->join_maintenance_thread();
+    return started;
   }
 
  private:

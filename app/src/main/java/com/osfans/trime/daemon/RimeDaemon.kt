@@ -127,7 +127,7 @@ object RimeDaemon {
         val builder =
             DeployNotification.brandedBuilder()
         builder.buildAction()
-        builder.build().let { notificationManager.notify(id, it) }
+        DeployNotification.post(id, builder.build())
     }
 
     /**
