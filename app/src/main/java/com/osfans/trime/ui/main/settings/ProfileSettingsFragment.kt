@@ -5,7 +5,11 @@
 
 package com.osfans.trime.ui.main.settings
 
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.widget.Toast
 import com.osfans.trime.core.RimeMaintenanceMutex
 import com.osfans.trime.data.base.RootInstaller
@@ -25,6 +29,7 @@ import com.osfans.trime.data.sync.RimeDataSync
 import com.osfans.trime.ui.common.PaddingPreferenceFragment
 import com.osfans.trime.ui.common.withLoadingDialog
 import com.osfans.trime.ui.main.MainViewModel
+import com.osfans.trime.util.DeployNotification
 import com.osfans.trime.util.ResourceUtils
 import com.osfans.trime.util.addCategory
 import com.osfans.trime.util.addPreference
@@ -54,6 +59,32 @@ class ProfileSettingsFragment : PaddingPreferenceFragment() {
         }
 
     private lateinit var editSyncIntervalPreference: EditTextIntPreference
+    private lateinit var deploymentNotices: Preference
+
+    override fun onResume() {
+        super.onResume()
+        if (::deploymentNotices.isInitialized) {
+            deploymentNotices.summary =
+                if (DeployNotification.enabled(requireContext())) {
+                    "已开启，点此管理系统通知"
+                } else {
+                    "未开启，点此管理系统通知。关闭通知不影响部署。"
+                }
+        }
+    }
+
+    private fun openDeploymentNotifications() {
+        val ctx = requireContext()
+        val details = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.packageName))
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val notifications = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName)
+            if (runCatching { startActivity(notifications) }.isSuccess) return
+        }
+        runCatching { startActivity(details) }.onFailure {
+            Toast.makeText(ctx, "请在系统设置中打开球球同文的应用通知。", Toast.LENGTH_LONG).show()
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -83,7 +114,7 @@ class ProfileSettingsFragment : PaddingPreferenceFragment() {
                 })
                 addPreference(
                     title = "重新导入 RimeQQ 并部署",
-                    summary = "更换个人版、修改主题或方案后使用。保留本机学习库，合并 sync 中的词库备份。",
+                    summary = "更换 RimeQQ、修改主题或方案后使用。保留本机学习库，合并 sync 中的词库备份。",
                 ) {
                     AlertDialog.Builder(ctx)
                         .setTitle("重新导入内部存储中的 RimeQQ？")
@@ -192,6 +223,15 @@ class ProfileSettingsFragment : PaddingPreferenceFragment() {
             }
             addCategory(R.string.maintenance) {
                 isIconSpaceReserved = false
+                deploymentNotices = Preference(ctx).apply {
+                    isIconSpaceReserved = false
+                    title = "部署通知"
+                    setOnPreferenceClickListener {
+                        openDeploymentNotifications()
+                        true
+                    }
+                }
+                addPreference(deploymentNotices)
                 addPreference(
                     title = getString(R.string.browse_app_data_dir),
                     summary = DataManager.userDataDir.absolutePath,
