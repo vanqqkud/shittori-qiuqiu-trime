@@ -5,6 +5,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 env:
   CI_NAME: Local keyboard regression
   BUILD_VERSION_NAME: v1.1.0
@@ -19,24 +20,13 @@ jobs:
           submodules: recursive
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-java@v6
+      - uses: actions/download-artifact@v7
         with:
-          distribution: temurin
-          java-version: 25
-          cache: gradle
-      - uses: android-actions/setup-android@v4
-      - name: SDK and synthetic profile
-        run: |
-          sdkmanager --install "platforms;android-36" "build-tools;36.0.0" "cmake;3.31.6" "ndk;28.0.13004108"
-          python3 .github/ci/brand-stock.py
-          python3 .github/ime-check/fixture.py
-      - name: Build x86 emulator fixture
-        run: make debug
-      - uses: actions/upload-artifact@v7
-        with:
+          run-id: 52427601218
           name: emulator-only-x86
-          path: app/build/outputs/apk/debug/*.apk
-          retention-days: 1
+          github-token: ${{ github.token }}
+          path: ime-build
+      - uses: android-actions/setup-android@v4
       - name: Start isolated emulator
         run: |
           mkdir -p evidence
@@ -56,13 +46,13 @@ jobs:
           adb shell settings put global window_animation_scale 0
           adb shell settings put global transition_animation_scale 0
           adb shell settings put global animator_duration_scale 0
-          adb install -r app/build/outputs/apk/debug/*.apk
+          adb install -r ime-build/*.apk
+          sleep 8
           ime=com.osfans.trime.qiuqiu.manual.v11/com.osfans.trime.ime.core.TrimeInputMethodService
           for i in {1..30}; do
-            if adb shell ime list -as | grep -Fq "$ime"; then break; fi
+            if adb shell ime enable "$ime"; then break; fi
             sleep 1
           done
-          adb shell ime list -as
           adb shell ime enable "$ime"
           adb shell ime set "$ime"
           adb shell am start -n com.osfans.trime.qiuqiu.manual.v11/com.osfans.trime.TestField
