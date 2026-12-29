@@ -149,6 +149,10 @@ cat on.txt
 grep -F 'PASS-ON' on.txt
 cat off.txt on.txt > "$dist/notification-probe.txt"
 
+adb shell cmd statusbar collapse
+adb shell input keyevent KEYCODE_WAKEUP
+adb shell wm dismiss-keyguard
+sleep 2
 cd "$project"
 adb shell settings put global window_animation_scale 0
 adb shell settings put global transition_animation_scale 0
