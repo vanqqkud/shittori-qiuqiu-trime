@@ -90,6 +90,7 @@ class InputView(
             setOnClickListener(placeholderListener)
         }
 
+    private val qiuBoard = com.osfans.trime.ime.keyboard.QiuBoard(service, rime)
     private val updateWindowViewHeightJob: Job
 
     private val inputDepMgr = InputDependencyManager.initialize(this, themedContext, theme, service, rime)
@@ -197,6 +198,15 @@ class InputView(
                         bottomOfParent()
                     },
                 )
+                // Match the existing measured area. Preserve bottom insets and hardware mode.
+                add(
+                    qiuBoard,
+                    lParams(matchParent, 0) {
+                        topOfParent()
+                        above(bottomPaddingSpace)
+                        centerHorizontally()
+                    },
+                )
             }
 
         updateWindowViewHeightJob =
@@ -283,6 +293,7 @@ class InputView(
     ) {
         updateEnterKeyLabel(info)
         broadcaster.onStartInput(info)
+        qiuBoard.start(info, restarting)
         if (!restarting) {
             windowManager.attachWindow(KeyboardWindow)
         }
@@ -323,6 +334,7 @@ class InputView(
             }
             else -> {}
         }
+        qiuBoard.receive(it)
         broadcastKeyAppearanceUpdate()
     }
 
@@ -331,6 +343,7 @@ class InputView(
         end: Int,
     ) {
         broadcaster.onSelectionUpdate(start, end)
+        qiuBoard.selection(start, end)
     }
 
     @RequiresApi(Build.VERSION_CODES.R)
@@ -340,6 +353,7 @@ class InputView(
         ViewCompat.setOnApplyWindowInsetsListener(this, null)
         // cancel the notification job and clear all broadcast receivers,
         // implies that InputView should not be attached again after detached.
+        qiuBoard.release()
         updateWindowViewHeightJob.cancel()
         popup.root.removeAllViews()
         inputDepMgr.stop()

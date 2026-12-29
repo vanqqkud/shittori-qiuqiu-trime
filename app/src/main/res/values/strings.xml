@@ -62,7 +62,7 @@
     <string name="open_source_licenses">Open Source Licenses</string>
     <string name="system_default">System default</string>
     <string name="key_swipe_travel">Min travel for gesture</string>
-    <string name="trime_app_slogan">球球同文_手机平板（手动版）</string>
+    <string name="trime_app_slogan">球球同文1.1.0（手动版）</string>
     <string name="custom_sound_effect_name">Custom key Sound Effect</string>
     <string name="setup__next">Next</string>
     <string name="done">Done</string>
@@ -119,7 +119,7 @@
     <string name="use_app_specific_storage">Use app-specific storage</string>
     <string name="sync_from_external_desc">Before each deploy/sync, import configs from specified dir to internal storage, then export back after sync. Requires more storage space. Recommended for experienced users.</string>
     <string name="use_app_specific_storage_desc">Use internal private storage; users need a compatible file manager to access. On uninstall, system may ask to keep data — always have backups on hand.</string>
-    <string name="external_sync_select_folder_message">请选择手机存储下的 RimeQQ 文件夹，授予读写权限。</string>
+    <string name="external_sync_select_folder_message">请选择手机存储下的 RimeQQ_110 文件夹，授予读写权限。</string>
     <string name="external_sync_fallback_app_storage">Folder selection failed or was cancelled. Storage mode will fall back to app-specific storage.</string>
     <string name="external_sync_missing_tree_fallback">External data folder is missing or inaccessible. Switched to app-specific storage. Re-select the folder in Settings if needed.</string>
     <string name="maintenance">Maintenance</string>
@@ -147,8 +147,8 @@
     <string name="setup__step_three">Setup 3</string>
     <string name="setup__select_data_path_hint">Choose how <b>球球同文</b> stores Rime data</string>
     <string name="setup__select_data_path">Select external data directory…</string>
-    <string name="setup__data_path_imported">已导入 RimeQQ，请手动选择方案和主题，再点部署。</string>
-    <string name="setup__data_path_import_failed">请检查 RimeQQ 文件夹并重新授权。</string>
+    <string name="setup__data_path_imported">已导入 RimeQQ_110，请手动选择方案和主题，再点部署。</string>
+    <string name="setup__data_path_import_failed">请检查 RimeQQ_110 文件夹并重新授权。</string>
     <string name="select_another_directory_to_sync">Change another directory to import?</string>
     <string name="select_another_directory">Change</string>
     <string name="reset_data_path_cancelled_message">No data folder was selected. External sync requires a folder. Pick one again, or switch to app-specific storage.</string>

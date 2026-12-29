@@ -70,7 +70,7 @@ class SetupActivity : FragmentActivity() {
 
     fun launchDataPathPicker() {
         dataPathPicker.launch(
-            android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:RimeQQ"),
+            android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:RimeQQ_110"),
         )
     }
 

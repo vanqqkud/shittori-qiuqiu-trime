@@ -76,6 +76,10 @@ interface RimeApi {
 
     suspend fun getRawInput(): String
 
+    suspend fun pendingSpelling(): String = ""
+
+    suspend fun replaceSpelling(expected: String, replacement: String): Boolean = false
+
     suspend fun setRuntimeOption(
         option: String,
         value: Boolean,

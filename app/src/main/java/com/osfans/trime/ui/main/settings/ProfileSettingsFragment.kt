@@ -114,7 +114,7 @@ class ProfileSettingsFragment : PaddingPreferenceFragment() {
         pendingPickerCancelToAppStorage = cancelToAppStorage
         pendingResetDataPath = false
         dataPathPicker.launch(
-            android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:RimeQQ"),
+            android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:RimeQQ_110"),
         )
     }
 
@@ -122,7 +122,7 @@ class ProfileSettingsFragment : PaddingPreferenceFragment() {
         pendingPickerCancelToAppStorage = false
         pendingResetDataPath = true
         dataPathPicker.launch(
-            android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:RimeQQ"),
+            android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:RimeQQ_110"),
         )
     }
 

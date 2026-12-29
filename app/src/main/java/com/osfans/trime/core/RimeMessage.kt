@@ -87,6 +87,7 @@ sealed class RimeMessage<T>(
 
     data class PagedCandidatesMessage(
         override val data: Candidates.Paged,
+        val spelling: String = "",
     ) : RimeMessage<Candidates.Paged>(data) {
         override val messageType = MessageType.Menu
     }
@@ -99,6 +100,7 @@ sealed class RimeMessage<T>(
 
     data class BulkCandidatesMessage(
         override val data: Candidates.Bulk,
+        val spelling: String = "",
     ) : RimeMessage<Candidates.Bulk>(data) {
         override val messageType = MessageType.Candidate
     }
@@ -161,11 +163,11 @@ sealed class RimeMessage<T>(
             MessageType.Composition ->
                 CompositionMessage(params[0] as CompositionProto)
             MessageType.Menu ->
-                PagedCandidatesMessage(params[0] as Candidates.Paged)
+                PagedCandidatesMessage(params[0] as Candidates.Paged, params.getOrNull(1) as? String ?: "")
             MessageType.Status ->
                 StatusMessage(params[0] as StatusProto)
             MessageType.Candidate ->
-                BulkCandidatesMessage(params[0] as Candidates.Bulk)
+                BulkCandidatesMessage(params[0] as Candidates.Bulk, params.getOrNull(1) as? String ?: "")
             MessageType.Key ->
                 KeyMessage(
                     KeyMessage.Data(

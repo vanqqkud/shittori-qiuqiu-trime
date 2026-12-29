@@ -286,6 +286,13 @@ class Rime :
         getRimeRawInput()
     }
 
+    override suspend fun pendingSpelling(): String = withRimeContext { getPendingSpelling() }
+
+    override suspend fun replaceSpelling(expected: String, replacement: String): Boolean =
+        withRimeContext {
+            replacePendingSpelling(expected, replacement).also { if (it) emitResponse() }
+        }
+
     override suspend fun setRuntimeOption(
         option: String,
         value: Boolean,
@@ -362,9 +369,12 @@ class Rime :
         if (response.composition.length <= 0 && lastAsciiTipsText != asciiTipsText(response.status)) {
             showAsciiSwitchTips(response.status)
         }
+        val spelling = if (response.status.isComposing && response.status.schemaId == "rime_qiuqiu") {
+            getPendingSpelling()
+        } else ""
         when (val candidates = response.candidates) {
-            is Candidates.Paged -> handleRimeMessage(7, arrayOf(candidates))
-            is Candidates.Bulk -> handleRimeMessage(9, arrayOf(candidates))
+            is Candidates.Paged -> handleRimeMessage(7, arrayOf(candidates, spelling))
+            is Candidates.Bulk -> handleRimeMessage(9, arrayOf(candidates, spelling))
         }
         handleRimeMessage(8, arrayOf(response.status))
     }
@@ -576,6 +586,12 @@ class Rime :
 
         @JvmStatic
         external fun getRimeRawInput(): String
+
+        @JvmStatic
+        external fun getPendingSpelling(): String
+
+        @JvmStatic
+        external fun replacePendingSpelling(expected: String, replacement: String): Boolean
 
         @JvmStatic
         external fun getRimeCaretPos(): Int

@@ -147,6 +147,16 @@ class Rime {
     return cStr ? cStr : "";
   }
 
+  std::string pendingSpelling() {
+    const auto input = rawInput();
+    const auto from = qq_confirmed_length(session());
+    return from <= input.size() ? input.substr(from) : std::string();
+  }
+
+  bool replacePending(const char* expected, const char* replacement) {
+    return qq_replace_pending(session(), expected, replacement);
+  }
+
   size_t caretPosition() { return rime->get_caret_pos(session()); }
 
   void setCaretPosition(size_t caretPos) {
@@ -452,4 +462,16 @@ Java_com_osfans_trime_core_Rime_getRimeResponse(JNIEnv* env, jclass clazz,
   }
   return rimeResponseToJObject(env, jCommit, jComposition, jCandidates,
                                jStatus);
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_osfans_trime_core_Rime_getPendingSpelling(JNIEnv* env, jclass) {
+  return env->NewStringUTF(Rime::Instance().pendingSpelling().c_str());
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_osfans_trime_core_Rime_replacePendingSpelling(
+    JNIEnv* env, jclass, jstring expected, jstring replacement) {
+  return Rime::Instance().replacePending(*CString(env, expected),
+                                        *CString(env, replacement));
 }
