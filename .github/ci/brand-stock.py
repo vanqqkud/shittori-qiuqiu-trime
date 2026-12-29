@@ -4,7 +4,7 @@ from pathlib import Path
 for name in ("trime.yaml", "tongwenfeng.trime.yaml"):
     f = Path("app/src/main/assets/shared") / name
     v = f.read_text()
-    target = "com.osfans.trime.qiuqiu.manual.v11"
+    target = "com.osfans.trime.qiuqiu.v112"
     activity = target + "/com.osfans.trime.ui.main.MainActivity"
     v = v.replace('option: "com.osfans.trime/.ui.main.MainActivity"', 'option: "' + activity + '"')
     v = v.replace('option: "com.osfans.trime"', 'option: "' + target + '"')

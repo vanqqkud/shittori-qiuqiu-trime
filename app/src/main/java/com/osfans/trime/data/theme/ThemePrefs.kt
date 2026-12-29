@@ -19,7 +19,7 @@ class ThemePrefs(
         string(
             R.string.selected_theme,
             SELECTED_THEME,
-            "trime",
+            "Rime_QiuQiu.trime",
             R.string.selected_theme_summary,
         )
 

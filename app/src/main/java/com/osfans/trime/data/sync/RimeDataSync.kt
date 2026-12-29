@@ -96,6 +96,8 @@ object RimeDataSync {
         context: Context,
         uri: Uri,
     ) {
+        require(uri.authority == "com.android.externalstorage.documents" &&
+            android.provider.DocumentsContract.getTreeDocumentId(uri) == "primary:RimeQQ")
         val previous = treeUri()
         context.contentResolver.takePersistableUriPermission(uri, uriPermissionFlags)
         prefs.externalRimeTreeUri.setValue(uri.toString())

@@ -109,6 +109,19 @@ class TrimeApplication : Application() {
                 },
             )
             val sharedPreferences = PreferenceManager.getDefaultSharedPreferences(applicationContext)
+            // The APKs share one identity. Re-enter setup after switching deployment
+            // method without deleting or exporting a previous profile.
+            val channel = "manual"
+            val previous = sharedPreferences.getString("qq_deploy_channel", null)
+            if (previous != channel) {
+                getSharedPreferences("integrated", 0).edit().clear().commit()
+                sharedPreferences.edit()
+                    .remove("profile_data_storage_mode")
+                    .remove("profile_external_rime_tree_uri")
+                    .remove("profile_external_rime_display_name")
+                    .remove("periodic_background_sync")
+                    .putString("qq_deploy_channel", channel).commit()
+            }
             val appPrefs = AppPrefs.initDefault(sharedPreferences)
             // record last pid for crash logs
             appPrefs.internal.pid.apply {

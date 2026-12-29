@@ -54,6 +54,7 @@ class SetupActivity : FragmentActivity() {
                     withContext(Dispatchers.IO) {
                         RimeDataSync.persistTreeUri(this@SetupActivity, uri)
                         RimeDataSync.importToLocal(this@SetupActivity).getOrThrow()
+                        check(com.osfans.trime.data.base.DataManager.userDataDir.resolve("qq11.json").length() > 0L)
                     }
                     refreshCurrentFragment()
                     toast(R.string.setup__data_path_imported)
@@ -70,7 +71,7 @@ class SetupActivity : FragmentActivity() {
 
     fun launchDataPathPicker() {
         dataPathPicker.launch(
-            android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:RimeQQ_110"),
+            android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:RimeQQ"),
         )
     }
 

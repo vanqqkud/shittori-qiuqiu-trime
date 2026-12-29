@@ -22,9 +22,8 @@ object ThemeManager {
     }
 
     fun getAllThemes(): List<ThemeItem> {
-        val sharedThemes = ThemeFilesManager.listThemes(DataManager.sharedDataDir)
-        val userThemes = ThemeFilesManager.listThemes(DataManager.userDataDir)
-        return sharedThemes + userThemes
+        return ThemeFilesManager.listThemes(DataManager.userDataDir)
+            .filter { it.configId == "Rime_QiuQiu.trime" }
     }
 
     private lateinit var _activeTheme: Theme
@@ -125,12 +124,10 @@ object ThemeManager {
     }
 
     private fun evaluateActiveTheme(): Theme {
-        val selectedThemeId = prefs.selectedTheme.getValue()
+        val selectedThemeId = "Rime_QiuQiu.trime"
         val resolvedTheme = getThemeById(selectedThemeId)
         val newTheme = resolvedTheme.theme
-        if (resolvedTheme.configId != selectedThemeId) {
-            prefs.selectedTheme.setValue(resolvedTheme.configId)
-        }
+        prefs.selectedTheme.setValue(selectedThemeId)
         KeyActionManager.resetCache()
         FontManager.resetCache(newTheme)
         ColorManager.switchTheme(newTheme)
@@ -144,13 +141,13 @@ object ThemeManager {
     }
 
     fun selectTheme(configId: String) {
-        val resolvedTheme = getThemeById(configId)
+        val resolvedTheme = getThemeById("Rime_QiuQiu.trime")
         val theme = resolvedTheme.theme
         KeyActionManager.resetCache()
         FontManager.resetCache(theme)
         ColorManager.switchTheme(theme)
         LiquidData.init(theme)
         activeTheme = theme
-        prefs.selectedTheme.setValue(resolvedTheme.configId)
+        prefs.selectedTheme.setValue("Rime_QiuQiu.trime")
     }
 }

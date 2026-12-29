@@ -136,7 +136,7 @@ class MainActivity : AppCompatActivity() {
             dest.label?.let { viewModel.setToolbarTitle(it.toString()) }
             binding.mainToolbar.toolbar.subtitle =
                 if (dest.hasRoute<NavigationRoute.Main>()) {
-                    getString(R.string.trime_app_slogan)
+                    "版本号：v" + BuildConfig.VERSION_NAME
                 } else {
                     ""
                 }

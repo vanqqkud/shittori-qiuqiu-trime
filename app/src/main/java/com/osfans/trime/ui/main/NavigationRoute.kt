@@ -69,7 +69,7 @@ sealed class NavigationRoute : Parcelable {
             val ctx = controller.context
 
             fragment<MainFragment, Main> {
-                label = ctx.getString(R.string.trime_app_name)
+                label = "球球同文输入法"
             }
 
             fragment<SchemaListFragment, SchemaList> {

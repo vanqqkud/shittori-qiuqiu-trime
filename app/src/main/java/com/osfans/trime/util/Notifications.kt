@@ -5,14 +5,17 @@
 
 package com.osfans.trime.util
 
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.Context
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.os.Build
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import com.osfans.trime.R
 import com.osfans.trime.data.sync.SyncStats
 import com.osfans.trime.ui.main.MainActivity
@@ -52,7 +55,30 @@ object DeployNotification {
             .setLargeIcon(mascot)
 
     fun ensureChannel() {
-        createNotificationChannel(CHANNEL_ID, appContext.getString(R.string.trime_app_name))
+        try {
+            createNotificationChannel(CHANNEL_ID, appContext.getString(R.string.trime_app_name))
+        } catch (_: SecurityException) {
+            // A device policy must not interrupt the engine's startup.
+        }
+    }
+
+    fun enabled(context: Context): Boolean =
+        try {
+            val manager = NotificationManagerCompat.from(context)
+            manager.areNotificationsEnabled() &&
+                (Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+                    manager.getNotificationChannel(CHANNEL_ID)?.importance != NotificationManager.IMPORTANCE_NONE)
+        } catch (_: SecurityException) {
+            false
+        }
+
+    internal fun post(id: Int, notice: Notification) {
+        if (!enabled(appContext)) return
+        try {
+            notificationManager.notify(id, notice)
+        } catch (_: SecurityException) {
+            // Permission can be revoked while the notification is being built.
+        }
     }
 
     fun showProgress() {
@@ -64,7 +90,7 @@ object DeployNotification {
             .setAutoCancel(false)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .build()
-            .let { notificationManager.notify(MESSAGE_ID, it) }
+            .let { post(MESSAGE_ID, it) }
     }
 
     fun showSuccess() {
@@ -77,7 +103,7 @@ object DeployNotification {
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .build()
-            .let { notificationManager.notify(MESSAGE_ID, it) }
+            .let { post(MESSAGE_ID, it) }
     }
 
     fun showFailure(contentIntent: PendingIntent) {
@@ -90,7 +116,7 @@ object DeployNotification {
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .build()
-            .let { notificationManager.notify(MESSAGE_ID, it) }
+            .let { post(MESSAGE_ID, it) }
     }
 
     fun cancel() {
@@ -137,7 +163,7 @@ object DeployNotification {
             ).setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .build()
-            .let { notificationManager.notify(PARTIAL_COPY_MESSAGE_ID, it) }
+            .let { post(PARTIAL_COPY_MESSAGE_ID, it) }
         return stats
     }
 
@@ -162,6 +188,6 @@ object DeployNotification {
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .build()
-            .let { notificationManager.notify(EXTERNAL_SYNC_FALLBACK_MESSAGE_ID, it) }
+            .let { post(EXTERNAL_SYNC_FALLBACK_MESSAGE_ID, it) }
     }
 }
