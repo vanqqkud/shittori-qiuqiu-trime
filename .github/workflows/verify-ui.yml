@@ -1,0 +1,44 @@
+name: Android UI checks for 1.1.2
+on:
+  push:
+    branches: [qiuqiu-v1.1.2-ui-check]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  Android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          run-id: 52452088432
+          name: v112-manual-unsigned
+          github-token: ${{ github.token }}
+          path: dist
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@v4
+      - name: Verify Android picker, notification icons and main UI
+        run: |
+          set -eu
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          sdkmanager --install "platforms;android-36" "build-tools;36.0.0" "platform-tools" "emulator" "system-images;android-35;google_apis;x86_64"
+          mkdir -p "$HOME/.android" evidence
+          test -f "$HOME/.android/debug.keystore" || keytool -genkeypair -keystore "$HOME/.android/debug.keystore" -keyalg RSA -keysize 2048 -alias androiddebugkey -storepass android -keypass android -dname "CN=Disposable Instrumentation" -validity 14
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" sign --ks "$HOME/.android/debug.keystore" --ks-key-alias androiddebugkey --ks-pass pass:android dist/manual.apk
+          bash .github/ci/ui112.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: android-checks
+          path: |
+            evidence/
+            dist/*.png
+            dist/notification-probe.txt
+          retention-days: 2
